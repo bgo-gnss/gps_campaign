@@ -26,7 +26,10 @@ from geo_dataread.station_catalog import plate_velocity_neu  # noqa: E402
 from gps_analysis.detrend import evaluate_record  # noqa: E402
 
 from gps_campaign.analysis import Analysis  # noqa: E402
-from gps_campaign.util import neu_diff  # noqa: E402
+from gps_campaign.util import (
+    neu_diff,  # noqa: E402
+    write_if_changed,
+)
 
 CFG = Path.home() / ".config/gpsconfig"
 
@@ -161,7 +164,7 @@ def run_slip(s0: dict[str, Any], s1: dict[str, Any], a: Analysis) -> Path:
         rows.append(slip_row(site, p0, p1, q0, q1, t0, t1, [bg[s] for s in stas], fo, onset, msig))
     out = a.event_dir
     out.mkdir(parents=True, exist_ok=True)
-    with open(out / "slip.csv", "w") as fh:
+    with write_if_changed(out / "slip.csv") as fh:
         fh.write(
             f"# background: mean of {'+'.join(stas)} stored {a.frame} curves (plate + line + seasonal + steps); "
             f"+ frame offset IGb20-{a.frame} {fo.round(1).tolist()} mm; onset {a.onset}; "
@@ -170,7 +173,9 @@ def run_slip(s0: dict[str, Any], s1: dict[str, Any], a: Analysis) -> Path:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
-    (out / "slip.json").write_text(json.dumps(provenance(s0, s1, a, fo), indent=2, ensure_ascii=False) + "\n")
+    meta = out / "slip.json"
+    if not meta.exists() or meta.stat().st_mtime < (out / "slip.csv").stat().st_mtime:
+        meta.write_text(json.dumps(provenance(s0, s1, a, fo), indent=2, ensure_ascii=False) + "\n")
     for r in rows:
         print(
             f"{r['site']} {r['q0'][:6]:6s}/{r['q1'][:6]:6s} slip N {r['slip_n_mm']:6.1f} E {r['slip_e_mm']:6.1f} "

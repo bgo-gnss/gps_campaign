@@ -99,7 +99,7 @@ seinna þótt detrend-ferlarnir breytist.
 2. ✅ 2026-12-04 Skipta `campaign.py` í einingar (hrein endurskipan, engin hegðunarbreyting). Próf: endurkeyra `marks` + `compare` á báðum mælingum → eins csv.
 3. ✅ 2026-12-04 Próf fyrir `marks`, `track_options` og `slip`.
 4. ✅ 2026-12-04 `slip` + `plot` sem skref; harðkóðanir í yaml (3). Próf: slip.csv eins og núna.
-5. `status`-skipun.
+5. ✅ 2026-12-04 `status`-skipun.
 6. rawdata (sér session): stage les beint þaðan í stað vinnugagna.
 7. Mögulega: margar stillingasamstæður á viðmiðun (SP1T tapið), samanburður aðeins milli ólíkra stöðva.
 

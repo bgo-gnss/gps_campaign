@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import math
 import re
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -63,3 +66,17 @@ def xyz_to_llh(x: float, y: float, z: float) -> tuple[float, float, float]:
         h = p / math.cos(lat) - n
         lat = math.atan2(z, p * (1 - e2 * n / (n + h)))
     return math.degrees(lat), math.degrees(lon), h
+
+
+@contextmanager
+def write_if_changed(path: Path) -> Iterator[io.StringIO]:
+    """Write ``path`` only when its text changes, so file times mean
+    something (``gps-campaign status``): a re-run that gives the same result
+    leaves the file and its time alone."""
+    buf = io.StringIO(newline="")
+    yield buf
+    text = buf.getvalue()
+    if path.exists() and path.read_text(newline="") == text:
+        return
+    with open(path, "w", newline="") as fh:
+        fh.write(text)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from gps_campaign.util import neu_diff, xyz_to_llh
+from gps_campaign.util import neu_diff, write_if_changed, xyz_to_llh
 
 
 def agreeing(rr: list[dict[str, Any]], tol_h: float, tol_u: float) -> list[dict[str, Any]]:
@@ -90,7 +90,7 @@ def marks(s: dict[str, Any], runs: list[dict[str, Any]], pos: dict[str, Any]) ->
             row[f"{c['ref']}_minus_mean_mm"] = f"{n:.1f}/{e:.1f}/{u:.1f}"
         out.append(row)
     keys = list(dict.fromkeys(k for r in out for k in r))
-    with open(s["dir"] / "results" / "marks.csv", "w") as fh:
+    with write_if_changed(s["dir"] / "results" / "marks.csv") as fh:
         fh.write(",".join(keys) + "\n")
         for r in out:
             fh.write(",".join(str(r.get(k, "")) for k in keys) + "\n")

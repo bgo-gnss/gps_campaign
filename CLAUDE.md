@@ -8,7 +8,9 @@ from `~/gps-data/campaigns/tools/` (first commit = those files verbatim).
   Never put survey data or results in this repo.
 - Modules: `config` (paths, `load`), `util`, `stage`, `gamit`, `globk`, `track`, `marks`,
   `compare`, `export`, `analysis` (sites.yaml `analysis:`/`map:` + events.yaml onset),
-  `slip` (Hooper-style slip, `slip_row` pure), `slip_plots`, `background_plots`, `cli`.
+  `slip` (Hooper-style slip, `slip_row` pure), `slip_plots`, `background_plots`, `status`
+  (read-only: steps done, outputs older than inputs; GAMIT vs re-staged RINEX by content), `cli`.
+  Result csvs go through `util.write_if_changed` (same text = file and mtime untouched).
   No area, station, date or label placement in code: they live in `<area>/sites.yaml`.
   `PLAN.md` = roadmap.
 - `marks.csv` is the coordinate product (track, ≥ min_fixed, largest agreeing group);

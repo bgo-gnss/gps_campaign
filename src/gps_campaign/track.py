@@ -15,7 +15,7 @@ from typing import Any
 
 from gps_campaign.config import GG, RAWGPS, name
 from gps_campaign.marks import marks
-from gps_campaign.util import run
+from gps_campaign.util import run, write_if_changed
 
 # ---------------------------------------------------------------- track
 
@@ -264,7 +264,7 @@ def track(s: dict[str, Any]) -> None:
         runs = [r for r in ex.map(one, jobs) if r]
     shutil.rmtree(tmp, ignore_errors=True)
     keys = list(runs[0])
-    with open(res / "track_runs.csv", "w") as fh:
+    with write_if_changed(res / "track_runs.csv") as fh:
         fh.write(",".join(keys) + "\n")
         for r in runs:
             fh.write(",".join(str(r[k]) for k in keys) + "\n")

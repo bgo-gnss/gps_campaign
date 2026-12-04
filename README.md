@@ -17,6 +17,7 @@ gps-campaign export   svinafellsheidi/2026-11-12 [--epoch-shift plate] [--with-u
 gps-campaign compare  svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12
 gps-campaign slip     svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 --event svinafellsheidi-2026-09-landslide
 gps-campaign plot     svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 --event svinafellsheidi-2026-09-landslide
+gps-campaign status   svinafellsheidi     # each survey's steps, events, what is out of date
 ```
 
 `slip` and `plot` write to `<area>/events/<event id>/`: slip.csv, slip.json (what it was
@@ -31,7 +32,8 @@ removed), IGb20 at the survey epoch (lat/lon/h GRS80 + ECEF), ISN2016 east/north
 position by default, or back to 2016.5 on the plate from sites.yaml `plate`), realistic σ
 5/5/10 mm, quality; unfixed marks left out. `marks.csv` is the internal product.
 
-Run from `~/gps-data/campaigns` (survey paths are relative). Processing details,
+Survey and area paths may be given relative to `~/gps-data/campaigns` from any directory.
+Result files are rewritten only when their content changes, so `status` can trust file times. Processing details,
 the track settings and the marks rule: `docs/processing.md`. Roadmap: `PLAN.md`.
 
 External tools: GAMIT/GLOBK 10.71 (`~/gg`), track, gfzrnx, trm2rinex (docker),

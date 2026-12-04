@@ -17,6 +17,7 @@ Steps (each reads survey.yaml; data under the survey dir, untracked):
     gps-campaign compare EARLIER LATER            motion between surveys relative to bedrock
     gps-campaign slip    EARLIER LATER --event ID slip + rate since the event onset -> <area>/events/<ID>/
     gps-campaign plot    EARLIER LATER --event ID its figures (time series, rate map, total map, background)
+    gps-campaign status  AREA                     what each survey/event has done, what is out of date
 
 Area settings (background stations, bedrock, frame, plate, DEM, label
 placement) are in <area>/sites.yaml; event onsets in events.yaml.
@@ -41,9 +42,9 @@ from gps_campaign.track import track
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    steps = ("stage", "gamit", "globk", "track", "marks", "compare", "export", "slip", "plot", "all")
+    steps = ("stage", "gamit", "globk", "track", "marks", "compare", "export", "slip", "plot", "status", "all")
     ap.add_argument("step", choices=steps)
-    ap.add_argument("survey", help="survey dir or its survey.yaml")
+    ap.add_argument("survey", help="survey dir or its survey.yaml (status: the area)")
     ap.add_argument("later", nargs="?", help="compare/slip/plot: the later survey")
     ap.add_argument("--bedrock", help="compare: stations whose mean motion is removed (default: sites.yaml)")
     ap.add_argument("--event", help="slip/plot: the events.yaml id")
@@ -57,6 +58,11 @@ def main() -> None:
         help="export: ISN2016 of the survey-day position (none) or taken back to 2016.5 (plate)",
     )
     a = ap.parse_args()
+    if a.step == "status":
+        from gps_campaign.status import status
+
+        print(status(a.survey))
+        return
     s = load(a.survey)
     an = read_analysis(s["area_dir"])
     if a.step == "export":

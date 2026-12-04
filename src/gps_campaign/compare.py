@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from gps_campaign.util import neu_diff
+from gps_campaign.util import neu_diff, write_if_changed
 
 
 def compare(s0: dict[str, Any], s1: dict[str, Any], bedrock: list[str]) -> Path:
@@ -58,7 +58,7 @@ def compare(s0: dict[str, Any], s1: dict[str, Any], bedrock: list[str]) -> Path:
             }
         )
     out = s1["dir"].parent / f"compare_{s0['day']}_{s1['day']}.csv"
-    with open(out, "w") as fh:
+    with write_if_changed(out) as fh:
         fh.write(
             f"# {s0['day']} -> {s1['day']} ({years:.2f} yr), relative to the mean of {'+'.join(bedrock)}: "
             f"N {ref[0] * 1000:.0f} E {ref[1] * 1000:.0f} U {ref[2] * 1000:.0f} mm, their spread "

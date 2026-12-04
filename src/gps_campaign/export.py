@@ -26,6 +26,8 @@ from typing import Any
 
 import numpy as np
 
+from gps_campaign.util import write_if_changed
+
 #: qualities whose position is a fixed solution; "unfixed" is dm-level
 USABLE = ("agree", "outlier", "single", "disagree")
 ISN2016_EPOCH = 2016.5
@@ -142,7 +144,7 @@ def export(
     if dropped:
         head.append(f"left out (no fixed solution): {', '.join(dropped)}")
     out = res / f"{name}_{s['day']}_coords.csv"
-    with open(out, "w", newline="") as fh:
+    with write_if_changed(out) as fh:
         fh.writelines(f"# {h}\n" for h in head)
         w = csv.DictWriter(fh, fieldnames=list(rr[0]) if rr else ["site"])
         w.writeheader()
