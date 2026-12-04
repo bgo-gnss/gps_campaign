@@ -17,7 +17,7 @@ dependencies = [
 
 [project.scripts]
 # step 1 (2026-12-03): the four tools as they were; PLAN.md step 4 folds slip/plots into gps-campaign
-gps-campaign = "gps_campaign.campaign:main"
+gps-campaign = "gps_campaign.cli:main"
 gps-campaign-slip = "gps_campaign.onset_slip:main"
 gps-campaign-onset-plots = "gps_campaign.onset_plots:main"
 gps-campaign-bg-plots = "gps_campaign.onset_bg_plots:main"
@@ -41,6 +41,10 @@ line-length = 120
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# figure/header text; these modules are reworked in PLAN.md step 4
+"src/gps_campaign/onset_*.py" = ["E501"]
 
 [tool.black]
 line-length = 120

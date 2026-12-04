@@ -11,6 +11,7 @@ motion since the onset: a line from (onset, 0) through it gives the rate.
     python3 tools/onset_slip.py svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 \
         --stations SVIN,SVIE --onset 2026-09-27 --out svinafellsheidi/onset_2026
 """
+
 from __future__ import annotations
 
 import argparse
@@ -21,11 +22,11 @@ import math
 from pathlib import Path
 
 import numpy as np
-
-from gps_campaign import campaign as c  # noqa: E402
-
-from gps_analysis.detrend import evaluate_record  # noqa: E402
 from geo_dataread.station_catalog import plate_velocity_neu  # noqa: E402
+from gps_analysis.detrend import evaluate_record  # noqa: E402
+
+from gps_campaign.config import load  # noqa: E402
+from gps_campaign.util import neu_diff  # noqa: E402
 
 CFG = Path.home() / ".config/gpsconfig"
 
@@ -48,6 +49,7 @@ def background(stations: list[str], frame: str = "itrf14") -> dict[str, callable
 
         def f(t: float, rec=rec, v=v) -> np.ndarray:
             return v * t + evaluate_record(rec, [t])[:, 0]
+
         out[s] = f
     return out
 
@@ -63,7 +65,9 @@ def pos_series(s: str, frame: str) -> dict[str, np.ndarray]:
 
 
 def near(d: dict[str, np.ndarray], day: dt.date, k: int = 2) -> np.ndarray:
-    v = [d[x.strftime("%Y%m%d")] for x in (day + dt.timedelta(i) for i in range(-k, k + 1)) if x.strftime("%Y%m%d") in d]
+    v = [
+        d[x.strftime("%Y%m%d")] for x in (day + dt.timedelta(i) for i in range(-k, k + 1)) if x.strftime("%Y%m%d") in d
+    ]
     if not v:
         raise RuntimeError(f"no .pos solution within {k} d of {day}")
     return np.median(v, axis=0)
@@ -77,7 +81,7 @@ def frame_offset(stas: list[str], frame: str, c0: dict, c1: dict, d0: dt.date, d
     diffs = []
     for s in stas:
         d = pos_series(s, frame)
-        ours = np.array(c.neu_diff(f(c1[s]), f(c0[s]))) * 1000
+        ours = np.array(neu_diff(f(c1[s]), f(c0[s]))) * 1000
         diffs.append(ours - (near(d, d1) - near(d, d0)))
     return np.mean(diffs, axis=0)
 
@@ -92,7 +96,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--mark-sigma", default="5,5,10", help="mm N,E,U of a mark position (track, agree)")
     a = ap.parse_args()
-    s0, s1 = c.load(a.first), c.load(a.second)
+    s0, s1 = load(a.first), load(a.second)
     stas = a.stations.split(",")
     bg = background(stas, a.frame)
     m0 = {r["site"]: r for r in csv.DictReader(open(s0["dir"] / "results/marks.csv"))}
@@ -110,7 +114,7 @@ def main() -> None:
         t0 = dt.datetime.fromisoformat(p0.get("start", s0["day"].isoformat() + "T12:00:00")[:19])
         t1 = dt.datetime.fromisoformat(p1.get("start", s1["day"].isoformat() + "T12:00:00")[:19])
         f = lambda r: {k: float(r[k]) for k in ("x", "y", "z", "lat", "lon")}  # noqa: E731
-        d = np.array(c.neu_diff(f(p1), f(p0))) * 1000  # observed, mm
+        d = np.array(neu_diff(f(p1), f(p0))) * 1000  # observed, mm
         per = np.array([bg[s](fyear(t1)) - bg[s](fyear(t0)) for s in stas])  # each station's curve
         b = per.mean(axis=0) + fo
         r = d - b  # detrended second survey = motion since the onset
@@ -118,29 +122,43 @@ def main() -> None:
         bsig = per.std(axis=0, ddof=1) / math.sqrt(len(stas)) if len(stas) > 1 else np.zeros(3)
         sig = np.sqrt(2 * msig**2 + bsig**2) if q0 != "network" else np.sqrt(2 * np.array([2, 2, 5.0]) ** 2 + bsig**2)
         usable = all(q in ("agree", "single", "outlier", "network") for q in (q0, q1))
-        rows.append({"site": site, "q0": q0, "q1": q1, "usable": usable,
-                     "lat": round(float(p1["lat"]), 7), "lon": round((float(p1["lon"]) + 180) % 360 - 180, 7),
-                     "t0": t0.isoformat(), "t1": t1.isoformat(), "days_since_onset": round(days, 2),
-                     **{f"obs_{k}_mm": round(v, 1) for k, v in zip("neu", d)},
-                     **{f"bg_{k}_mm": round(v, 1) for k, v in zip("neu", b)},
-                     **{f"slip_{k}_mm": round(v, 1) for k, v in zip("neu", r)},
-                     **{f"sig_{k}_mm": round(v, 1) for k, v in zip("neu", sig)},
-                     **{f"rate_{k}_mm_d": round(v / days, 3) for k, v in zip("neu", r)},
-                     "slip_h_mm": round(math.hypot(r[0], r[1]), 1),
-                     "az_deg": round(math.degrees(math.atan2(r[1], r[0])) % 360),
-                     "rate_h_mm_d": round(math.hypot(r[0], r[1]) / days, 3)})  # fmt: skip
+        rows.append(
+            {
+                "site": site,
+                "q0": q0,
+                "q1": q1,
+                "usable": usable,
+                "lat": round(float(p1["lat"]), 7),
+                "lon": round((float(p1["lon"]) + 180) % 360 - 180, 7),
+                "t0": t0.isoformat(),
+                "t1": t1.isoformat(),
+                "days_since_onset": round(days, 2),
+                **{f"obs_{k}_mm": round(v, 1) for k, v in zip("neu", d, strict=True)},
+                **{f"bg_{k}_mm": round(v, 1) for k, v in zip("neu", b, strict=True)},
+                **{f"slip_{k}_mm": round(v, 1) for k, v in zip("neu", r, strict=True)},
+                **{f"sig_{k}_mm": round(v, 1) for k, v in zip("neu", sig, strict=True)},
+                **{f"rate_{k}_mm_d": round(v / days, 3) for k, v in zip("neu", r, strict=True)},
+                "slip_h_mm": round(math.hypot(r[0], r[1]), 1),
+                "az_deg": round(math.degrees(math.atan2(r[1], r[0])) % 360),
+                "rate_h_mm_d": round(math.hypot(r[0], r[1]) / days, 3),
+            }
+        )
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "slip.csv", "w") as fh:
-        fh.write(f"# background: mean of {'+'.join(stas)} stored {a.frame} curves (plate + line + seasonal + steps); "
-                 f"+ frame offset IGb20-{a.frame} {fo.round(1).tolist()} mm; onset {a.onset}; sig = 2 surveys x mark sigma {a.mark_sigma} mm + spread of the station curves\n")
+        fh.write(
+            f"# background: mean of {'+'.join(stas)} stored {a.frame} curves (plate + line + seasonal + steps); "
+            f"+ frame offset IGb20-{a.frame} {fo.round(1).tolist()} mm; onset {a.onset}; sig = 2 surveys x mark sigma {a.mark_sigma} mm + spread of the station curves\n"
+        )
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
     for r in rows:
-        print(f"{r['site']} {r['q0'][:6]:6s}/{r['q1'][:6]:6s} slip N {r['slip_n_mm']:6.1f} E {r['slip_e_mm']:6.1f} "
-              f"U {r['slip_u_mm']:6.1f} ± {r['sig_n_mm']}/{r['sig_e_mm']}/{r['sig_u_mm']}  H {r['slip_h_mm']:5.1f} mm "
-              f"{r['az_deg']:3d}°  {r['rate_h_mm_d']:.2f} mm/d  (bg {r['bg_n_mm']}/{r['bg_e_mm']}/{r['bg_u_mm']})")
+        print(
+            f"{r['site']} {r['q0'][:6]:6s}/{r['q1'][:6]:6s} slip N {r['slip_n_mm']:6.1f} E {r['slip_e_mm']:6.1f} "
+            f"U {r['slip_u_mm']:6.1f} ± {r['sig_n_mm']}/{r['sig_e_mm']}/{r['sig_u_mm']}  H {r['slip_h_mm']:5.1f} mm "
+            f"{r['az_deg']:3d}°  {r['rate_h_mm_d']:.2f} mm/d  (bg {r['bg_n_mm']}/{r['bg_e_mm']}/{r['bg_u_mm']})"
+        )
 
 
 if __name__ == "__main__":

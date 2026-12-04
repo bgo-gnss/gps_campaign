@@ -95,8 +95,8 @@ seinna þótt detrend-ferlarnir breytist.
 
 ## 5. Röð verka
 
-1. **Heimili kóðans** (ákvörðun, sjá 6). Síðan `git mv`-ígildi: færa `tools/` óbreytt í nýja repo-ið, fyrsta commit = núverandi ástand.
-2. Skipta `campaign.py` í einingar (hrein endurskipan, engin hegðunarbreyting). Próf: endurkeyra `marks` + `compare` á báðum mælingum → eins csv.
+1. ✅ 2026-12-03/04 **Heimili kóðans** (ákvörðun, sjá 6). Síðan `git mv`-ígildi: færa `tools/` óbreytt í nýja repo-ið, fyrsta commit = núverandi ástand.
+2. ✅ 2026-12-04 Skipta `campaign.py` í einingar (hrein endurskipan, engin hegðunarbreyting). Próf: endurkeyra `marks` + `compare` á báðum mælingum → eins csv.
 3. Próf fyrir `marks`, `track_options` og `slip`.
 4. `slip` + `plot` sem skref; harðkóðanir í yaml (3). Próf: slip.csv eins og núna.
 5. `status`-skipun.

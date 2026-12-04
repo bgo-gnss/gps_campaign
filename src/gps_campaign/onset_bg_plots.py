@@ -7,6 +7,7 @@ pre-onset residual), the way a curve is put through a mark's first survey.
 
     python3 tools/onset_bg_plots.py svinafellsheidi/onset_2026 --onset 2026-09-27
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,10 +20,9 @@ import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from gps_analysis.detrend import evaluate_record  # noqa: E402
 
 from gps_campaign import onset_slip as o  # noqa: E402
-
-from gps_analysis.detrend import evaluate_record  # noqa: E402
 
 COL = {"SVIE": "#ff7f0e", "SVIN": "#8c564b"}
 
@@ -72,17 +72,32 @@ def main() -> None:
         _, g_mean = through(s, mean)
         for i in range(3):
             ax[i].plot(t, x[:, i], ".", ms=2.5, color=COL[s], alpha=0.6, label=s if i == 0 else None)
-            ax[i].plot(tgd, g_own[:, i], "-", color="k" if s == "SVIE" else "0.35", lw=1.2,
-                       label=f"{s}: eigin detrend-ferill" if i == 0 else None)  # fmt: skip
-            ax[i].plot(tgd, g_mean[:, i], "--", color="purple", lw=1.2,
-                       label="meðalferill SVIN+SVIE (notaður á mælipunktana)" if i == 0 and s == stas[0] else None)  # fmt: skip
+            ax[i].plot(
+                tgd,
+                g_own[:, i],
+                "-",
+                color="k" if s == "SVIE" else "0.35",
+                lw=1.2,
+                label=f"{s}: eigin detrend-ferill" if i == 0 else None,
+            )
+            ax[i].plot(
+                tgd,
+                g_mean[:, i],
+                "--",
+                color="purple",
+                lw=1.2,
+                label="meðalferill SVIN+SVIE (notaður á mælipunktana)" if i == 0 and s == stas[0] else None,
+            )
     for i in range(3):
         ax[i].axvline(onset, color="r", lw=1)
         ax[i].set_ylabel(labels[i])
         ax[i].grid(alpha=0.3)
     ax[0].legend(fontsize=8, ncol=2, loc="lower left")
-    ax[0].set_title(f"SVIE og SVIN, plötuhreyfing fjarlægð ({a.frame}), með detrend-ferlunum "
-                    f"(lína + árstíð + þrep 2021.67); rautt: upphaf {onset:%d.%m.%Y}", fontsize=10)  # fmt: skip
+    ax[0].set_title(
+        f"SVIE og SVIN, plötuhreyfing fjarlægð ({a.frame}), með detrend-ferlunum "
+        f"(lína + árstíð + þrep 2021.67); rautt: upphaf {onset:%d.%m.%Y}",
+        fontsize=10,
+    )
     fig.tight_layout()
     for ext in ("png", "pdf"):
         fig.savefig(out / f"svie_svin_curves.{ext}", dpi=150)
@@ -94,10 +109,24 @@ def main() -> None:
         m_mean, _ = through(s, mean)
         m_own, _ = through(s, own[s])
         for i in range(3):
-            ax[i].plot(t, (x - m_mean)[:, i], ".", ms=2.5, color=COL[s], alpha=0.7,
-                       label=f"{s} − meðalferill" if i == 0 else None)  # fmt: skip
-            ax[i].plot(t, (x - m_own)[:, i], ".", ms=1.2, color="0.6" if s == "SVIE" else "0.8",
-                       label=f"{s} − eigin ferill" if i == 0 else None, zorder=0)  # fmt: skip
+            ax[i].plot(
+                t,
+                (x - m_mean)[:, i],
+                ".",
+                ms=2.5,
+                color=COL[s],
+                alpha=0.7,
+                label=f"{s} − meðalferill" if i == 0 else None,
+            )
+            ax[i].plot(
+                t,
+                (x - m_own)[:, i],
+                ".",
+                ms=1.2,
+                color="0.6" if s == "SVIE" else "0.8",
+                label=f"{s} − eigin ferill" if i == 0 else None,
+                zorder=0,
+            )
     for i in range(3):
         ax[i].axvline(onset, color="r", lw=1)
         ax[i].axhline(0, color="k", lw=0.5)
@@ -107,15 +136,16 @@ def main() -> None:
     ax[1].set_ylim(-50, 30)
     ax[2].set_ylim(-100, 60)
     ax[0].legend(fontsize=8, ncol=4, loc="lower left")
-    ax[0].set_title(f"SVIE og SVIN detrendaðar ({a.frame}): litað = með meðalferlinum (eins og mælipunktarnir), "
-                    f"grátt = með eigin ferli; rautt: upphaf {onset:%d.%m.%Y}", fontsize=10)  # fmt: skip
+    ax[0].set_title(
+        f"SVIE og SVIN detrendaðar ({a.frame}): litað = með meðalferlinum (eins og mælipunktarnir), "
+        f"grátt = með eigin ferli; rautt: upphaf {onset:%d.%m.%Y}",
+        fontsize=10,
+    )
     fig.tight_layout()
     for ext in ("png", "pdf"):
         fig.savefig(out / f"svie_svin_detrended_mean.{ext}", dpi=150)
     plt.close(fig)
     for s in stas:
-        r = recs[s]
-        p = dict(zip(r["param_names"], np.array(r["params"] if "params" in r else [[np.nan]] * 7).T.tolist()))
         print(s, "rate N/E/U mm/yr:", [round(v, 1) for v in (own[s][-1] - own[s][-500])[:3] / (tg[-1] - tg[-500])])
     print("mean rate N/E/U mm/yr:", [round(v, 1) for v in (mean[-1] - mean[-500]) / (tg[-1] - tg[-500])])
 

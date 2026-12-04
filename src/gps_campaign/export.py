@@ -77,15 +77,27 @@ def rows(
         e, n = isn2016(xyz, ep, epoch_shift, plate)
         lon = (float(m["lon"]) + 180) % 360 - 180
         aliases = (sites.get(m["site"]) or {}).get("aliases") or [""]
-        out.append({
-            "site": m["site"], "field_name": aliases[0], "epoch": t.strftime("%Y-%m-%dT%H:%M"),
-            "epoch_yr": f"{ep:.4f}",
-            "lat": f"{float(m['lat']):.9f}", "lon": f"{lon:.9f}", "h": f"{float(m['h']):.4f}",
-            "x": f"{xyz[0]:.4f}", "y": f"{xyz[1]:.4f}", "z": f"{xyz[2]:.4f}",
-            "east_isn2016": f"{e:.3f}", "north_isn2016": f"{n:.3f}",
-            "sn_mm": f"{sigma_mm[0]:g}", "se_mm": f"{sigma_mm[1]:g}", "su_mm": f"{sigma_mm[2]:g}",
-            "quality": m["quality"], "refs": m["used"],
-        })  # fmt: skip
+        out.append(
+            {
+                "site": m["site"],
+                "field_name": aliases[0],
+                "epoch": t.strftime("%Y-%m-%dT%H:%M"),
+                "epoch_yr": f"{ep:.4f}",
+                "lat": f"{float(m['lat']):.9f}",
+                "lon": f"{lon:.9f}",
+                "h": f"{float(m['h']):.4f}",
+                "x": f"{xyz[0]:.4f}",
+                "y": f"{xyz[1]:.4f}",
+                "z": f"{xyz[2]:.4f}",
+                "east_isn2016": f"{e:.3f}",
+                "north_isn2016": f"{n:.3f}",
+                "sn_mm": f"{sigma_mm[0]:g}",
+                "se_mm": f"{sigma_mm[1]:g}",
+                "su_mm": f"{sigma_mm[2]:g}",
+                "quality": m["quality"],
+                "refs": m["used"],
+            }
+        )
     return out
 
 
@@ -107,11 +119,15 @@ def export(
     rr = rows(marks, s["sites"], sigma_mm, include_unfixed, epoch_shift, plate)
     dropped = sorted({m["site"] for m in marks} - {r["site"] for r in rr})
     if epoch_shift == "plate":
-        isn = (f"ISN2016 east/north: taken back to {ISN2016_EPOCH} on the {plate} plate velocity "
-               f"(ITRF2014 model), then projected (EPSG:8088)")  # fmt: skip
+        isn = (
+            f"ISN2016 east/north: taken back to {ISN2016_EPOCH} on the {plate} plate velocity "
+            f"(ITRF2014 model), then projected (EPSG:8088)"
+        )
     else:
-        isn = ("ISN2016 east/north: the survey-day position projected (EPSG:8088), no epoch shift: "
-               "absolute values differ from ISN2016 (fixed at 2016.5) by the motion since then (~0.2 m)")  # fmt: skip
+        isn = (
+            "ISN2016 east/north: the survey-day position projected (EPSG:8088), no epoch shift: "
+            "absolute values differ from ISN2016 (fixed at 2016.5) by the motion since then (~0.2 m)"
+        )
     head = [
         f"{name} {s['day']}: campaign GNSS mark coordinates, Veðurstofa Íslands (IMO)",
         "frame: IGb20 (ITRF2020) at the epoch of each occupation; lat/lon/h geodetic on GRS80 (ellipsoidal height)",
