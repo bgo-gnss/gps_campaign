@@ -123,6 +123,27 @@ track:
   rarely passes, which the rule handles.
 - A multi-line command (atm_stats) must end with an empty line, or the
   following commands are swallowed.
+
+**Option sets per reference (BGÓ 2026-12-04).** No single set fixes every
+mark: SP1T against SVIN fixed 5/13 with the tuned 2019 set but 13/13 with
+`bf_set 2 10` alone, and 3/13 with the tuned 2026 set but 54/58 with none
+(both within 9 mm H of SVIE). A reference may therefore list named sets, the
+first primary:
+
+```yaml
+  options:
+    SVIN:
+      tuned: [bf_set 5 20, amb_cycle 20 8]   # primary
+      plain: []                              # fallback
+```
+
+track runs every set (`track/<SITE_hhmm>/SVIN_plain/`, track_runs.csv `opts`).
+marks counts by STATION: a group holds at most one run per station (two sets
+of one station are not two confirmations), `single` = one station fixed, and
+a primary set wins a tie, so a mark the primary set resolves keeps that
+solution. With tuned + plain on SVIN and SVIE, SP1T became `agree` in both
+years and ST1N 2026 too (SVIE:plain 112/116 where tuned fixed 13/116);
+every other mark kept its position to 0.05 mm.
 - Trimble 5800 (2019) logs nothing between marks (flag 2 has no epochs): no
   longer rover window than the occupation.
 

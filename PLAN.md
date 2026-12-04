@@ -101,7 +101,7 @@ seinna þótt detrend-ferlarnir breytist.
 4. ✅ 2026-12-04 `slip` + `plot` sem skref; harðkóðanir í yaml (3). Próf: slip.csv eins og núna.
 5. ✅ 2026-12-04 `status`-skipun.
 6. rawdata (sér session): stage les beint þaðan í stað vinnugagna.
-7. Mögulega: margar stillingasamstæður á viðmiðun (SP1T tapið), samanburður aðeins milli ólíkra stöðva.
+7. ✅ 2026-12-04 margar stillingasamstæður á viðmiðun (SP1T tapið), samanburður aðeins milli ólíkra stöðva.
 
 ## 6. Opnar ákvarðanir
 
