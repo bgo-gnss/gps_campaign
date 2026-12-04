@@ -18,13 +18,11 @@ import csv
 import datetime as dt
 import json
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).parent))
-import campaign as c  # noqa: E402
+from gps_campaign import campaign as c  # noqa: E402
 
 from gps_analysis.detrend import evaluate_record  # noqa: E402
 from geo_dataread.station_catalog import plate_velocity_neu  # noqa: E402

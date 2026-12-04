@@ -10,7 +10,6 @@ import argparse
 import csv
 import datetime as dt
 import math
-import sys
 from pathlib import Path
 
 import matplotlib
@@ -20,8 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).parent))
-import onset_slip as o  # noqa: E402
+from gps_campaign import onset_slip as o  # noqa: E402
 
 DEM = Path.home() / "gps-data/gis/dem/arcticdem_2m_ll/svinafellsheidi.nc"
 

@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import sys
 from pathlib import Path
 
 import matplotlib
@@ -21,8 +20,7 @@ import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).parent))
-import onset_slip as o  # noqa: E402
+from gps_campaign import onset_slip as o  # noqa: E402
 
 from gps_analysis.detrend import evaluate_record  # noqa: E402
 

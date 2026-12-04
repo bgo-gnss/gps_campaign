@@ -34,7 +34,8 @@ from typing import Any
 
 import yaml
 
-ROOT = Path(__file__).resolve().parent.parent  # ~/gps-data/campaigns
+# data tree (surveys + .h/); the code no longer lives inside it
+ROOT = Path(os.environ.get("GPS_CAMPAIGNS", Path.home() / "gps-data/campaigns"))
 GG = Path.home() / "gg"
 P01 = Path("/mnt_data/gamit-p01/data")
 RAWGPS = Path("/mnt_data/rawgpsdata")
