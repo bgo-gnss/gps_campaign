@@ -1,13 +1,14 @@
-#!/usr/bin/env python3
-"""Figures of onset_slip.py's slip.csv: time series (marks + the continuous
-stations detrended with the same mean curve) and a rate map (mm/day).
+"""Figures of an event's slip.csv (slip.py): time series (marks + the
+continuous background stations detrended with the same mean curve), a rate map
+(mm/day) and a total-displacement map. Area, stations, DEM and label
+placement come from sites.yaml (analysis.py).
 
-    python3 tools/onset_plots.py svinafellsheidi/onset_2026 --onset 2026-09-27
+    gps-campaign plot svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 \
+        --event svinafellsheidi-2026-09-landslide
 """
 
 from __future__ import annotations
 
-import argparse
 import csv
 import datetime as dt
 import math
@@ -20,9 +21,11 @@ matplotlib.use("Agg")
 import matplotlib.dates as mdates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
-from gps_campaign import onset_slip as o  # noqa: E402
+from gps_campaign import slip as o  # noqa: E402
+from gps_campaign.analysis import Analysis  # noqa: E402
 
-DEM = Path.home() / "gps-data/gis/dem/arcticdem_2m_ll/svinafellsheidi.nc"
+#: grey of each background station's daily dots, in analysis.background order
+GREYS = ("0.8", "0.55", "0.7", "0.45")
 
 
 def series(stas: list[str], frame: str, t0: dt.datetime) -> dict[str, tuple[list[dt.date], np.ndarray]]:
@@ -40,13 +43,13 @@ def series(stas: list[str], frame: str, t0: dt.datetime) -> dict[str, tuple[list
     return out
 
 
-def ts_figure(
-    rows: list[dict], onset: dt.datetime, out: Path, stas: list[str], frame: str, start: dt.date, name: str
-) -> None:
-    t2019 = dt.datetime.fromisoformat(rows[0]["t0"])
+def ts_figure(rows: list[dict], onset: dt.datetime, an: Analysis, start: dt.date, name: str, full: bool) -> None:
+    out, stas, frame = an.event_dir, list(an.background), an.frame
+    first = dt.datetime.fromisoformat(rows[0]["t0"])
+    last = max(dt.datetime.fromisoformat(r["t1"]) for r in rows)
     # the full view: the stations zeroed at the first survey (as the marks);
     # the zoom: at the onset, so their dots compare with the marks' lines
-    cont = series(stas, frame, t2019 if start.year < 2026 else onset)
+    cont = series(stas, frame, first if full else onset)
     fig, ax = plt.subplots(3, 1, figsize=(10, 10), sharex=True)
     marks = [r for r in rows if r["q0"] != "network"]
     cmap = plt.get_cmap("tab10")
@@ -59,10 +62,8 @@ def ts_figure(
                 r[m, i],
                 ".",
                 ms=2,
-                color="0.55" if s == "SVIE" else "0.8",
-                label=f"{s} (dagslausnir, 0 við {'upphaf' if start.year == 2026 else 'mælingu 2019'})"
-                if i == 0
-                else None,
+                color=GREYS[stas.index(s) % len(GREYS)],
+                label=f"{s} (dagslausnir, 0 við {f'mælingu {first.year}' if full else 'upphaf'})" if i == 0 else None,
                 zorder=1,
             )
         for k, r in enumerate(marks):
@@ -82,7 +83,7 @@ def ts_figure(
                 ms=5,
                 capsize=2,
                 zorder=3,
-                label=(r["site"] + ("" if r["usable"] == "True" else " (2019 óleyst)")) if i == 0 else None,
+                label=(r["site"] + ("" if r["usable"] == "True" else f" ({first.year} óleyst)")) if i == 0 else None,
             )
             if t0.date() >= start:
                 a.plot([t0.date()], [0], "o", color=col, ms=5, zorder=3)
@@ -96,35 +97,37 @@ def ts_figure(
                 color="k",
                 ms=7,
                 zorder=4,
-                label="SVIN/SVIE, sama aðferð" if i == 0 and r["site"] == stas[0] else None,
+                label=f"{'/'.join(stas)}, sama aðferð" if i == 0 and r["site"] == stas[0] else None,
             )
         a.axvline(onset.date(), color="r", lw=1)
         a.axhline(0, color="0.5", lw=0.5)
         a.set_ylabel({"n": "North", "e": "East", "u": "Up"}[comp] + " [mm]")
         a.grid(alpha=0.3)
     ax[0].set_title(
-        f"Færsla mælipunkta á Svínafellsheiði frá upphafi skriðs {onset:%d.%m.%Y}\n"
+        f"Færsla mælipunkta á {an.name} frá upphafi {onset:%d.%m.%Y}\n"
         f"bakgrunnur = meðalferill {'+'.join(stas)} (detrend, {frame}) í gegnum mælingu "
-        f"{t2019:%d.%m.%Y}",
+        f"{first:%d.%m.%Y}",
         fontsize=10,
     )
     ax[0].legend(fontsize=7, ncol=4, loc="upper left")
-    if start.year < 2026:
+    if full:
         ax[2].xaxis.set_major_locator(mdates.YearLocator())
         ax[2].xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
     else:
         ax[2].xaxis.set_major_locator(mdates.DayLocator(bymonthday=(1, 15)))
         ax[2].xaxis.set_major_formatter(mdates.DateFormatter("%d.%m"))
-    ax[2].set_xlim(start, dt.date(2026, 12, 10))
+    ax[2].set_xlim(start, last.date() + dt.timedelta(days=28))
     fig.tight_layout()
     for ext in ("png", "pdf"):
         fig.savefig(out / f"{name}.{ext}", dpi=150)
     plt.close(fig)
 
 
-def map_figure(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str]) -> None:
+def map_figure(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
     import pygmt
 
+    out, stas, dem = a.event_dir, list(a.background), dem_of(a)
+    first_year = dt.datetime.fromisoformat(rows[0]["t0"]).year
     lon = [float(r["lon"]) for r in rows]
     lat = [float(r["lat"]) for r in rows]
     region = [min(lon) - 0.004, max(lon) + 0.004, min(lat) - 0.0016, max(lat) + 0.0028]
@@ -134,9 +137,9 @@ def map_figure(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str])
     )
     proj = "M16c"
     pygmt.makecpt(cmap="gray", series=[300, 1100], reverse=True)
-    fig.grdimage(grid=str(DEM), region=region, projection=proj, cmap=True, shading="+a315+nt0.8", transparency=55)
+    fig.grdimage(grid=str(dem), region=region, projection=proj, cmap=True, shading="+a315+nt0.8", transparency=55)
     fig.grdcontour(
-        grid=str(DEM),
+        grid=str(dem),
         region=region,
         projection=proj,
         levels=20,
@@ -149,7 +152,7 @@ def map_figure(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str])
     for r in rows:
         x, y = float(r["lon"]), float(r["lat"])
         if r["usable"] != "True" and r["q0"] != "network":
-            unresolved(fig, r, x, y)
+            unresolved(fig, r, x, y, a, first_year)
             continue
         vn, ve, vu = float(r["rate_n_mm_d"]), float(r["rate_e_mm_d"]), float(r["rate_u_mm_d"])
         days = float(r["days_since_onset"])
@@ -168,14 +171,7 @@ def map_figure(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str])
         draw_vertical(fig, x, y, vu, float(r["sig_u_mm"]) / days, scale, dlon)
         fig.plot(x=[x], y=[y], style="c0.22c" if not net else "s0.3c", fill="white", pen=f"1p,{col}")
         # labels beside the mark; the crowded SE corner gets its own sides
-        side = {
-            "SP2T": ("0.25c/0.15c", "LB"),
-            "SP4T": ("-0.25c/0.15c", "RB"),
-            "SP1T": ("0.25c/-0.2c", "LT"),
-            "SP3B": ("-0.25c/-0.1c", "RT"),
-            "ST2S": ("0c/-0.35c", "CT"),
-            "ST2N": ("-0.25c/0.1c", "RB"),
-        }.get(r["site"], ("0.2c/-0.3c", "LT"))
+        side = a.label("rate", r["site"], ("0.2c/-0.3c", "LT"))
         fig.text(
             x=x,
             y=y,
@@ -189,7 +185,7 @@ def map_figure(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str])
     # the second survey's day), detrended with the same mean curve: blue
     t1 = dt.datetime.fromisoformat(rows[0]["t1"])
     days = (t1 - onset).total_seconds() / 86400
-    for s, (t, r) in series(stas, "itrf14", onset).items():
+    for s, (t, r) in series(stas, a.frame, onset).items():
         v = o.near({ti.strftime("%Y%m%d"): ri for ti, ri in zip(t, r, strict=True)}, t1.date(), 1) / days
         row = next(x for x in rows if x["site"] == s)
         fig.velo(
@@ -227,8 +223,8 @@ def map_figure(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str])
     )
     for k, line in enumerate(
         (
-            f"Hraði frá {onset:%d.%m.%Y} til 12.11.2026 (46 d): rautt lárétt, appelsínugult lóðrétt (upp = norður), 1σ sporbaugar/strik",
-            "svart: SVIN/SVIE, sama aðferð; blátt: SVIN/SVIE úr dagslausnum, sama tímabil; grátt: 2019 óleyst, engin færsla",
+            f"Hraði frá {onset:%d.%m.%Y} til {t1:%d.%m.%Y} ({days:.0f} d): rautt lárétt, appelsínugult lóðrétt (upp = norður), 1σ sporbaugar/strik",
+            f"svart: {'/'.join(stas)}, sama aðferð; blátt: {'/'.join(stas)} úr dagslausnum, sama tímabil; grátt: {first_year} óleyst, engin færsla",
         )
     ):
         fig.text(
@@ -239,8 +235,8 @@ def map_figure(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str])
             justify="BL",
             text=line,
         )
-    fig.savefig(str(out / "onset_rate_map.png"), dpi=200)
-    fig.savefig(str(out / "onset_rate_map.pdf"))
+    fig.savefig(str(out / "rate_map.png"), dpi=200)
+    fig.savefig(str(out / "rate_map.pdf"))
 
 
 UP_COLOUR = "darkorange3"
@@ -259,15 +255,15 @@ def draw_vertical(fig, x: float, y: float, u: float, su: float, scale: float, dl
     fig.plot(x=[x, x], y=[y + (u - su) * k, y + (u + su) * k], pen="0.8p,black")
 
 
-def unresolved(fig, r: dict, x: float, y: float) -> None:  # noqa: ANN001
+def unresolved(fig, r: dict, x: float, y: float, a: Analysis, year: int) -> None:  # noqa: ANN001
     """A mark whose first survey did not fix (dm-m): no displacement drawn,
     a grey circle and its name only (BGÓ 2026-12-02)."""
     fig.plot(x=[x], y=[y], style="c0.22c", fill="white", pen="1p,gray50")
-    off, just = ("0.25c/0.2c", "LB") if r["site"] == "ST1N" else ("0.3c/-0.15c", "LT")
+    off, just = a.label("unresolved", r["site"], ("0.3c/-0.15c", "LT"))
     fig.text(
         x=x,
         y=y,
-        text=f"{r['site']} (2019 óleyst)",
+        text=f"{r['site']} ({year} óleyst)",
         offset=off,
         justify=just,
         font="6p,Helvetica,gray30",
@@ -279,12 +275,14 @@ TOTAL_PEN = "1.6p,purple"  # as gps_plot maps.TOTAL_PEN (SEY/ISA totals, T bar)
 TOTAL_BAR = "0.25c"
 
 
-def total_map(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str]) -> None:
+def total_map(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
     """The displacement since the onset: purple T lines (horizontal, 1-σ
     ellipse at the end) and the vertical as an arrow beside the mark (up drawn
     north, down south, 1-σ bar in black), as the SEY/ISA track maps."""
     import pygmt
 
+    out, stas, dem = a.event_dir, list(a.background), dem_of(a)
+    first_year = dt.datetime.fromisoformat(rows[0]["t0"]).year
     lon = [float(r["lon"]) for r in rows]
     lat = [float(r["lat"]) for r in rows]
     region = [min(lon) - 0.0055, max(lon) + 0.0065, min(lat) - 0.0016, max(lat) + 0.0028]
@@ -293,9 +291,9 @@ def total_map(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str]) 
     pygmt.config(MAP_FRAME_TYPE="plain", FORMAT_GEO_MAP="D", FORMAT_FLOAT_MAP="%.3f", FONT_ANNOT_PRIMARY="8p")
     proj = f"M{width}c"
     pygmt.makecpt(cmap="gray", series=[300, 1100], reverse=True)
-    fig.grdimage(grid=str(DEM), region=region, projection=proj, cmap=True, shading="+a315+nt0.8", transparency=55)
+    fig.grdimage(grid=str(dem), region=region, projection=proj, cmap=True, shading="+a315+nt0.8", transparency=55)
     fig.grdcontour(
-        grid=str(DEM),
+        grid=str(dem),
         region=region,
         projection=proj,
         levels=20,
@@ -310,11 +308,11 @@ def total_map(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str]) 
         return x + e_mm * scale * dlon, y + n_mm * scale * dlon * math.cos(math.radians(y))
 
     t1 = dt.datetime.fromisoformat(rows[0]["t1"])
-    cont = series(stas, "itrf14", onset)
+    cont = series(stas, a.frame, onset)
     for r in rows:
         x, y = float(r["lon"]), float(r["lat"])
         if r["usable"] != "True" and r["q0"] != "network":
-            unresolved(fig, r, x, y)
+            unresolved(fig, r, x, y, a, first_year)
             continue
         n, e, u = (float(r[f"slip_{k}_mm"]) for k in "neu")
         sn, se, su = (float(r[f"sig_{k}_mm"]) for k in "neu")
@@ -343,15 +341,7 @@ def total_map(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str]) 
             )
         draw_vertical(fig, x, y, u, su, scale, dlon)
         fig.plot(x=[x], y=[y], style="s0.3c" if net else "c0.22c", fill="white", pen=f"1p,{'black' if net else col}")
-        side = {
-            "SP2T": ("0.3c/0.15c", "LB"),
-            "SP4T": ("-0.25c/0.15c", "RB"),
-            "SP1T": ("0.3c/-0.2c", "LT"),
-            "SP3B": ("-0.25c/-0.1c", "RT"),
-            "ST2S": ("0c/-0.35c", "CT"),
-            "ST2N": ("0.35c/0.05c", "LM"),
-            "ST1N": ("0.3c/-0.15c", "LT"),
-        }.get(r["site"], ("0.3c/-0.25c", "LT"))
+        side = a.label("total", r["site"], ("0.3c/-0.25c", "LT"))
         fig.text(
             x=x,
             y=y,
@@ -379,7 +369,7 @@ def total_map(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str]) 
         (
             f"Færsla frá {onset:%d.%m.%Y} til {t1:%d.%m.%Y} ({(t1 - onset).total_seconds() / 86400:.0f} d): fjólublátt lárétt (T), "
             "appelsínugult lóðrétt (upp = norður), 1σ sporbaugar/strik",
-            "ferningar SVIN/SVIE, sama aðferð; blátt: SVIN/SVIE úr dagslausnum; grátt: 2019 óleyst, engin færsla",
+            f"ferningar {'/'.join(stas)}, sama aðferð; blátt: {'/'.join(stas)} úr dagslausnum; grátt: {first_year} óleyst, engin færsla",
         )
     ):
         fig.text(
@@ -390,27 +380,28 @@ def total_map(rows: list[dict], out: Path, onset: dt.datetime, stas: list[str]) 
             justify="BL",
             text=line,
         )
-    fig.savefig(str(out / "onset_total_map.png"), dpi=200)
-    fig.savefig(str(out / "onset_total_map.pdf"))
+    fig.savefig(str(out / "total_map.png"), dpi=200)
+    fig.savefig(str(out / "total_map.pdf"))
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("dir")
-    ap.add_argument("--onset", default="2026-09-27")
-    ap.add_argument("--stations", default="SVIN,SVIE")
-    ap.add_argument("--frame", default="itrf14")
-    a = ap.parse_args()
-    out = Path(a.dir)
-    rows = list(csv.DictReader(line for line in open(out / "slip.csv") if not line.startswith("#")))
-    onset = dt.datetime.fromisoformat(a.onset) + dt.timedelta(hours=12)
-    stas = a.stations.split(",")
-    ts_figure(rows, onset, out, stas, a.frame, dt.date(2019, 6, 1), "onset_ts_full")
-    ts_figure(rows, onset, out, stas, a.frame, dt.date(2026, 8, 1), "onset_ts_2026")
-    map_figure(rows, out, onset, stas)
-    total_map(rows, out, onset, stas)
-    print(sorted(p.name for p in out.iterdir()))
+def dem_of(a: Analysis) -> Path:
+    if a.dem is None or not a.dem.exists():
+        raise FileNotFoundError(f"{a.area_dir / 'sites.yaml'}: map.dem missing or not found ({a.dem})")
+    return a.dem
 
 
-if __name__ == "__main__":
-    main()
+def read_slip(a: Analysis) -> list[dict]:
+    return list(csv.DictReader(line for line in open(a.event_dir / "slip.csv") if not line.startswith("#")))
+
+
+def run_plots(a: Analysis) -> None:
+    """Every slip figure of ``a``'s event into ``a.event_dir``."""
+    if a.onset is None:
+        raise ValueError("no onset: the analysis needs its event (with_event)")
+    rows = read_slip(a)
+    onset = dt.datetime.combine(a.onset, dt.time(12))
+    first = dt.datetime.fromisoformat(rows[0]["t0"]).date()
+    ts_figure(rows, onset, a, (first - dt.timedelta(days=60)).replace(day=1), "ts_full", full=True)
+    ts_figure(rows, onset, a, (a.onset - dt.timedelta(days=45)).replace(day=1), "ts_event", full=False)
+    map_figure(rows, onset, a)
+    total_map(rows, onset, a)

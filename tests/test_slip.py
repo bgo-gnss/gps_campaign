@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-from gps_campaign.onset_slip import fyear, slip_row
+from gps_campaign.slip import fyear, slip_row
 
 ONSET = dt.datetime(2026, 9, 27, 12)
 T0 = dt.datetime(2019, 8, 8, 11, 0)

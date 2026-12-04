@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Slip of the campaign marks since a landslide onset (BGÓ 2026-12-02).
 
 Method (as Hooper et al. 2011, doi:10.1038/ngeo1269): every mark is assumed to
@@ -8,13 +7,12 @@ until the onset; the curve is put through the mark's first survey, and both
 surveys are detrended with it (first = 0). The second survey's residual is the
 motion since the onset: a line from (onset, 0) through it gives the rate.
 
-    python3 tools/onset_slip.py svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 \
-        --stations SVIN,SVIE --onset 2026-09-27 --out svinafellsheidi/onset_2026
+    gps-campaign slip svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 \
+        --event svinafellsheidi-2026-09-landslide      # -> <area>/events/<id>/
 """
 
 from __future__ import annotations
 
-import argparse
 import csv
 import datetime as dt
 import json
@@ -27,7 +25,7 @@ import numpy as np
 from geo_dataread.station_catalog import plate_velocity_neu  # noqa: E402
 from gps_analysis.detrend import evaluate_record  # noqa: E402
 
-from gps_campaign.config import load  # noqa: E402
+from gps_campaign.analysis import Analysis  # noqa: E402
 from gps_campaign.util import neu_diff  # noqa: E402
 
 CFG = Path.home() / ".config/gpsconfig"
@@ -136,25 +134,22 @@ def slip_row(
     }
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("first")
-    ap.add_argument("second")
-    ap.add_argument("--stations", default="SVIN,SVIE")
-    ap.add_argument("--onset", default="2026-09-27")
-    ap.add_argument("--frame", default="itrf14")
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--mark-sigma", default="5,5,10", help="mm N,E,U of a mark position (track, agree)")
-    a = ap.parse_args()
-    s0, s1 = load(a.first), load(a.second)
-    stas = a.stations.split(",")
+def run_slip(s0: dict[str, Any], s1: dict[str, Any], a: Analysis) -> Path:
+    """slip.csv + slip.json of the marks between surveys ``s0`` and ``s1``
+    (campaign.load) since ``a``'s event onset -> ``a.event_dir``."""
+    if a.onset is None:
+        raise ValueError("no onset: the analysis needs its event (with_event)")
+    if not a.background:
+        raise ValueError(f"{a.area_dir / 'sites.yaml'}: analysis.background lists no station")
+    stas = list(a.background)
     bg = background(stas, a.frame)
     m0 = {r["site"]: r for r in csv.DictReader(open(s0["dir"] / "results/marks.csv"))}
     m1 = {r["site"]: r for r in csv.DictReader(open(s1["dir"] / "results/marks.csv"))}
     c0 = {r["site"]: r for r in csv.DictReader(open(s0["dir"] / "results/coords.csv"))}
     c1 = {r["site"]: r for r in csv.DictReader(open(s1["dir"] / "results/coords.csv"))}
-    onset = dt.datetime.fromisoformat(a.onset) + dt.timedelta(hours=12)
-    msig = np.array([float(v) for v in a.mark_sigma.split(",")])
+    onset = dt.datetime.combine(a.onset, dt.time(12))
+    msig = np.array(a.mark_sigma_mm)
+    sig_text = ",".join(f"{v:g}" for v in a.mark_sigma_mm)
     fo = frame_offset(stas, a.frame, c0, c1, s0["day"], s1["day"])
     print(f"frame offset (IGb20 - {a.frame}) over the surveys: N {fo[0]:.1f} E {fo[1]:.1f} U {fo[2]:.1f} mm")
     rows = []
@@ -164,23 +159,47 @@ def main() -> None:
         t0 = dt.datetime.fromisoformat(p0.get("start", s0["day"].isoformat() + "T12:00:00")[:19])
         t1 = dt.datetime.fromisoformat(p1.get("start", s1["day"].isoformat() + "T12:00:00")[:19])
         rows.append(slip_row(site, p0, p1, q0, q1, t0, t1, [bg[s] for s in stas], fo, onset, msig))
-    out = Path(a.out)
+    out = a.event_dir
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "slip.csv", "w") as fh:
         fh.write(
             f"# background: mean of {'+'.join(stas)} stored {a.frame} curves (plate + line + seasonal + steps); "
-            f"+ frame offset IGb20-{a.frame} {fo.round(1).tolist()} mm; onset {a.onset}; sig = 2 surveys x mark sigma {a.mark_sigma} mm + spread of the station curves\n"
+            f"+ frame offset IGb20-{a.frame} {fo.round(1).tolist()} mm; onset {a.onset}; "
+            f"sig = 2 surveys x mark sigma {sig_text} mm + spread of the station curves\n"
         )
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
+    (out / "slip.json").write_text(json.dumps(provenance(s0, s1, a, fo), indent=2, ensure_ascii=False) + "\n")
     for r in rows:
         print(
             f"{r['site']} {r['q0'][:6]:6s}/{r['q1'][:6]:6s} slip N {r['slip_n_mm']:6.1f} E {r['slip_e_mm']:6.1f} "
             f"U {r['slip_u_mm']:6.1f} ± {r['sig_n_mm']}/{r['sig_e_mm']}/{r['sig_u_mm']}  H {r['slip_h_mm']:5.1f} mm "
             f"{r['az_deg']:3d}°  {r['rate_h_mm_d']:.2f} mm/d  (bg {r['bg_n_mm']}/{r['bg_e_mm']}/{r['bg_u_mm']})"
         )
+    print(f"slip: {len(rows)} -> {out / 'slip.csv'}")
+    return out
 
 
-if __name__ == "__main__":
-    main()
+def provenance(s0: dict[str, Any], s1: dict[str, Any], a: Analysis, fo: np.ndarray) -> dict[str, Any]:
+    """What slip.csv was made from, so the figures can be re-made later even
+    after the detrend records change (slip.json)."""
+    from importlib.metadata import version
+
+    doc = json.load(open(CFG / f"detrend_params.{a.frame}.json"))
+    recs = doc.get("stations", doc)
+    keep = ("model", "fitted_at", "window", "frame", "version", "params", "param_names", "steps")
+    return {
+        "event": a.event_id,
+        "onset": a.onset.isoformat() if a.onset else None,
+        "surveys": [str(s0["dir"]), str(s1["dir"])],
+        "marks": [str(s0["dir"] / "results/marks.csv"), str(s1["dir"] / "results/marks.csv")],
+        "background": list(a.background),
+        "frame": a.frame,
+        "frame_offset_igb20_minus_frame_mm": [round(float(v), 2) for v in fo],
+        "mark_sigma_mm": list(a.mark_sigma_mm),
+        "detrend_records": {s: {k: v for k, v in recs[s].items() if k in keep} for s in a.background if s in recs},
+        "detrend_params_file": str(CFG / f"detrend_params.{a.frame}.json"),
+        "gps_campaign": version("gps_campaign"),
+        "made": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+    }

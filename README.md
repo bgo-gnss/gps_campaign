@@ -13,12 +13,18 @@ Code lives here; the data tree (one `<area>/sites.yaml`, one
 ```bash
 gps-campaign stage|gamit|globk|track|all  svinafellsheidi/2026-11-12
 gps-campaign marks    svinafellsheidi/2026-11-12
-gps-campaign compare  svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12
 gps-campaign export   svinafellsheidi/2026-11-12 [--epoch-shift plate] [--with-unfixed]  # → results/<area>_<date>_coords.csv
-gps-campaign-slip     svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 --out svinafellsheidi/onset_2026
-gps-campaign-onset-plots svinafellsheidi/onset_2026
-gps-campaign-bg-plots    svinafellsheidi/onset_2026
+gps-campaign compare  svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12
+gps-campaign slip     svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 --event svinafellsheidi-2026-09-landslide
+gps-campaign plot     svinafellsheidi/2019-08-08 svinafellsheidi/2026-11-12 --event svinafellsheidi-2026-09-landslide
 ```
+
+`slip` and `plot` write to `<area>/events/<event id>/`: slip.csv, slip.json (what it was
+made from: surveys, detrend records, frame offset, version), ts_full, ts_event, rate_map,
+total_map, background_curves, background_detrended (png + pdf). The onset comes from
+events.yaml; the background stations, bedrock, frame, plate, mark σ, DEM and map label
+placement from the area's `sites.yaml` (`analysis:` and `map:` blocks, see
+`src/gps_campaign/analysis.py`).
 
 The file to hand out is `export`'s `results/<area>_<date>_coords.csv`: the mark (antenna height
 removed), IGb20 at the survey epoch (lat/lon/h GRS80 + ECEF), ISN2016 east/north (survey-day
