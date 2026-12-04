@@ -77,3 +77,11 @@ def test_survey_path_falls_back_to_root(tmp_path: Path, monkeypatch: pytest.Monk
     assert config.survey_path("area/2026-11-12") == tmp_path / "area" / "2026-11-12" / "survey.yaml"
     with pytest.raises(FileNotFoundError, match="GPS_CAMPAIGNS"):
         config.survey_path("area/1999-01-01")
+
+
+def test_up_untrusted_from_sites_yaml(tmp_path: Path) -> None:
+    from gps_campaign.marks import up_untrusted
+
+    (tmp_path / "sites.yaml").write_text("horizontal_only:\n  st2s: Up +72 mm in 46 d\nsites: {}\n")
+    assert up_untrusted(tmp_path) == {"ST2S": "Up +72 mm in 46 d"}
+    assert up_untrusted(tmp_path / "nowhere") == {}

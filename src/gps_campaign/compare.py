@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from gps_campaign.marks import HORIZONTAL_ONLY, MOTION
+from gps_campaign.marks import HORIZONTAL_ONLY, MOTION, up_untrusted
 from gps_campaign.util import neu_diff, write_if_changed
 
 
@@ -18,6 +18,8 @@ def compare(s0: dict[str, Any], s1: dict[str, Any], bedrock: list[str]) -> Path:
     mostly in Up). The quality of both surveys is carried: a mark that is not
     agree/single in both is not a motion."""
     import csv
+
+    no_up = up_untrusted(s1["area_dir"])
 
     def load(p: Path) -> dict[str, dict[str, Any]]:
         return {
@@ -43,7 +45,7 @@ def compare(s0: dict[str, Any], s1: dict[str, Any], bedrock: list[str]) -> Path:
     for site, a, b, qa, qb in pairs:
         n, e, u = (1000 * (d - r) for d, r in zip(neu_diff(b, a), ref, strict=True))
         ok = all(q in (*MOTION, *HORIZONTAL_ONLY, "network") for q in (qa, qb))
-        ok_up = all(q in (*MOTION, "network") for q in (qa, qb))
+        ok_up = all(q in (*MOTION, "network") for q in (qa, qb)) and site not in no_up
         rows.append(
             {
                 "site": site,

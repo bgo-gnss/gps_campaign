@@ -214,3 +214,10 @@ track:
   checked: {min_fixed: 0.75, nsigma: 2, max_sigma_h_mm: 50, sigma_h_mm: 10}   # defaults; false = off
 ```
 
+**Up not trusted (sites.yaml `horizontal_only`).** A mark whose solution
+passed the rule but whose Up is not believed is listed with its reason, e.g.
+`ST2S: "Up +72 mm in 46 d from one reference; ascending InSAR disagrees"`.
+compare/slip set `usable_up` False, export leaves `su_mm` empty and names the
+reason in the header, the figures draw it as horizontal only. Its horizontal
+σ stays its own (unlike `checked`).
+

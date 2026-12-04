@@ -68,6 +68,7 @@ def rows(
     epoch_shift: str = "none",
     plate: str | None = None,
     checked_sigma_h_mm: float = 10.0,
+    no_up: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Export rows from marks.csv rows (pure: no files)."""
     out = []
@@ -76,6 +77,7 @@ def rows(
             continue
         t = dt.datetime.fromisoformat(m["start"])
         hz = m["quality"] == "checked"  # horizontal only: no Up sigma
+        up_bad = hz or m["site"] in (no_up or {})
         xyz = (float(m["x"]), float(m["y"]), float(m["z"]))
         ep = decimal_year(t)
         e, n = isn2016(xyz, ep, epoch_shift, plate)
@@ -97,7 +99,7 @@ def rows(
                 "north_isn2016": f"{n:.3f}",
                 "sn_mm": f"{checked_sigma_h_mm if hz else sigma_mm[0]:g}",
                 "se_mm": f"{checked_sigma_h_mm if hz else sigma_mm[1]:g}",
-                "su_mm": "" if hz else f"{sigma_mm[2]:g}",
+                "su_mm": "" if up_bad else f"{sigma_mm[2]:g}",
                 "quality": m["quality"],
                 "refs": m["used"],
             }
@@ -123,7 +125,10 @@ def export(
     from gps_campaign.marks import checked_settings
 
     sig_h = checked_settings(s).get("sigma_h_mm", 10.0)
-    rr = rows(marks, s["sites"], sigma_mm, include_unfixed, epoch_shift, plate, sig_h)
+    from gps_campaign.marks import up_untrusted
+
+    no_up = up_untrusted(s["area_dir"])
+    rr = rows(marks, s["sites"], sigma_mm, include_unfixed, epoch_shift, plate, sig_h, no_up)
     dropped = sorted({m["site"] for m in marks} - {r["site"] for r in rr})
     if epoch_shift == "plate":
         isn = (
@@ -152,6 +157,9 @@ def export(
         )
         + ("; unfixed = no fixed solution (dm level, do not use)" if include_unfixed else ""),
     ]
+    for site, why in sorted(no_up.items()):
+        if any(r["site"] == site for r in rr):
+            head.append(f"{site}: Up not trusted (su_mm empty): {why}")
     if dropped:
         head.append(f"left out (no fixed solution): {', '.join(dropped)}")
     out = res / f"{name}_{s['day']}_coords.csv"

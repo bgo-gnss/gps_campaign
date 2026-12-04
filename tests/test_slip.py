@@ -77,3 +77,14 @@ def test_checked_is_horizontal_only_with_its_own_sigma(at: Any) -> None:
     assert r["usable"] is True and r["usable_up"] is False
     assert r["sig_n_mm"] == pytest.approx(math.sqrt(10**2 + 5**2), abs=0.1)
     assert r["sig_u_mm"] == pytest.approx(math.sqrt(2 * 10**2), abs=0.1)
+
+
+def test_up_untrusted_mark_is_horizontal_only(at: Any) -> None:
+    p0, p1 = survey_pair(at)
+    r = slip_row(
+        "ST2S", p0, p1, "single", "single", T0, T1, [curve()], np.zeros(3), ONSET, np.array([5, 5, 10.0]), 10.0, True
+    )
+    assert r["usable"] is True and r["usable_up"] is False
+    assert r["sig_n_mm"] == pytest.approx(
+        math.sqrt(50), abs=0.1
+    )  # its own (fixed) horizontal sigma, not the checked one

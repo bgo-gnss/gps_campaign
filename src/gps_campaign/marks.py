@@ -17,6 +17,20 @@ HORIZONTAL_ONLY = ("checked",)
 CHECKED = {"min_fixed": 0.75, "nsigma": 2.0, "max_sigma_h_mm": 50.0, "sigma_h_mm": 10.0}
 
 
+def up_untrusted(area_dir: Any) -> dict[str, str]:
+    """sites.yaml ``horizontal_only: {SITE: reason}``: marks whose Up is not
+    trusted although their solution passed (BGÓ 2026-12-04: ST2S, Up +72 mm
+    in 46 days from one reference). compare/slip/export treat them as checked
+    marks: horizontal usable, Up not."""
+    from pathlib import Path
+
+    import yaml
+
+    f = Path(area_dir) / "sites.yaml"
+    doc = yaml.safe_load(f.read_text()) if f.exists() else {}
+    return {str(k).upper(): str(v) for k, v in ((doc or {}).get("horizontal_only") or {}).items()}
+
+
 def checked_settings(s: dict[str, Any]) -> dict[str, float]:
     """track.checked of the survey over the defaults; ``checked: false`` turns the tier off."""
     v = s.get("track", {}).get("checked", {})
