@@ -19,7 +19,9 @@ import csv
 import datetime as dt
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from geo_dataread.station_catalog import plate_velocity_neu  # noqa: E402
@@ -86,6 +88,54 @@ def frame_offset(stas: list[str], frame: str, c0: dict, c1: dict, d0: dt.date, d
     return np.mean(diffs, axis=0)
 
 
+def slip_row(
+    site: str,
+    p0: dict[str, Any],
+    p1: dict[str, Any],
+    q0: str,
+    q1: str,
+    t0: dt.datetime,
+    t1: dt.datetime,
+    curves: list[Callable[[float], np.ndarray]],
+    fo: np.ndarray,
+    onset: dt.datetime,
+    msig: np.ndarray,
+) -> dict[str, Any]:
+    """One mark: the observed change between the surveys (``p0`` -> ``p1``,
+    x/y/z/lat/lon) less the mean background change of ``curves`` (each
+    t[yr] -> NEU mm) and the frame offset ``fo`` = the slip since ``onset``,
+    its σ (two surveys of ``msig`` + the spread of the curves) and the rate
+    (a line from (onset, 0) through the second survey)."""
+    f = lambda r: {k: float(r[k]) for k in ("x", "y", "z", "lat", "lon")}  # noqa: E731
+    d = np.array(neu_diff(f(p1), f(p0))) * 1000  # observed, mm
+    per = np.array([c(fyear(t1)) - c(fyear(t0)) for c in curves])  # each station's curve
+    b = per.mean(axis=0) + fo
+    r = d - b  # detrended second survey = motion since the onset
+    days = (t1 - onset).total_seconds() / 86400
+    bsig = per.std(axis=0, ddof=1) / math.sqrt(len(curves)) if len(curves) > 1 else np.zeros(3)
+    sig = np.sqrt(2 * msig**2 + bsig**2) if q0 != "network" else np.sqrt(2 * np.array([2, 2, 5.0]) ** 2 + bsig**2)
+    usable = all(q in ("agree", "single", "outlier", "network") for q in (q0, q1))
+    return {
+        "site": site,
+        "q0": q0,
+        "q1": q1,
+        "usable": usable,
+        "lat": round(float(p1["lat"]), 7),
+        "lon": round((float(p1["lon"]) + 180) % 360 - 180, 7),
+        "t0": t0.isoformat(),
+        "t1": t1.isoformat(),
+        "days_since_onset": round(days, 2),
+        **{f"obs_{k}_mm": round(v, 1) for k, v in zip("neu", d, strict=True)},
+        **{f"bg_{k}_mm": round(v, 1) for k, v in zip("neu", b, strict=True)},
+        **{f"slip_{k}_mm": round(v, 1) for k, v in zip("neu", r, strict=True)},
+        **{f"sig_{k}_mm": round(v, 1) for k, v in zip("neu", sig, strict=True)},
+        **{f"rate_{k}_mm_d": round(v / days, 3) for k, v in zip("neu", r, strict=True)},
+        "slip_h_mm": round(math.hypot(r[0], r[1]), 1),
+        "az_deg": round(math.degrees(math.atan2(r[1], r[0])) % 360),
+        "rate_h_mm_d": round(math.hypot(r[0], r[1]) / days, 3),
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("first")
@@ -113,36 +163,7 @@ def main() -> None:
     for site, p0, p1, q0, q1 in pairs:
         t0 = dt.datetime.fromisoformat(p0.get("start", s0["day"].isoformat() + "T12:00:00")[:19])
         t1 = dt.datetime.fromisoformat(p1.get("start", s1["day"].isoformat() + "T12:00:00")[:19])
-        f = lambda r: {k: float(r[k]) for k in ("x", "y", "z", "lat", "lon")}  # noqa: E731
-        d = np.array(neu_diff(f(p1), f(p0))) * 1000  # observed, mm
-        per = np.array([bg[s](fyear(t1)) - bg[s](fyear(t0)) for s in stas])  # each station's curve
-        b = per.mean(axis=0) + fo
-        r = d - b  # detrended second survey = motion since the onset
-        days = (t1 - onset).total_seconds() / 86400
-        bsig = per.std(axis=0, ddof=1) / math.sqrt(len(stas)) if len(stas) > 1 else np.zeros(3)
-        sig = np.sqrt(2 * msig**2 + bsig**2) if q0 != "network" else np.sqrt(2 * np.array([2, 2, 5.0]) ** 2 + bsig**2)
-        usable = all(q in ("agree", "single", "outlier", "network") for q in (q0, q1))
-        rows.append(
-            {
-                "site": site,
-                "q0": q0,
-                "q1": q1,
-                "usable": usable,
-                "lat": round(float(p1["lat"]), 7),
-                "lon": round((float(p1["lon"]) + 180) % 360 - 180, 7),
-                "t0": t0.isoformat(),
-                "t1": t1.isoformat(),
-                "days_since_onset": round(days, 2),
-                **{f"obs_{k}_mm": round(v, 1) for k, v in zip("neu", d, strict=True)},
-                **{f"bg_{k}_mm": round(v, 1) for k, v in zip("neu", b, strict=True)},
-                **{f"slip_{k}_mm": round(v, 1) for k, v in zip("neu", r, strict=True)},
-                **{f"sig_{k}_mm": round(v, 1) for k, v in zip("neu", sig, strict=True)},
-                **{f"rate_{k}_mm_d": round(v / days, 3) for k, v in zip("neu", r, strict=True)},
-                "slip_h_mm": round(math.hypot(r[0], r[1]), 1),
-                "az_deg": round(math.degrees(math.atan2(r[1], r[0])) % 360),
-                "rate_h_mm_d": round(math.hypot(r[0], r[1]) / days, 3),
-            }
-        )
+        rows.append(slip_row(site, p0, p1, q0, q1, t0, t1, [bg[s] for s in stas], fo, onset, msig))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "slip.csv", "w") as fh:
