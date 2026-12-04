@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from gps_campaign.marks import HORIZONTAL_ONLY, MOTION
 from gps_campaign.util import neu_diff, write_if_changed
 
 
@@ -41,13 +42,15 @@ def compare(s0: dict[str, Any], s1: dict[str, Any], bedrock: list[str]) -> Path:
     ]
     for site, a, b, qa, qb in pairs:
         n, e, u = (1000 * (d - r) for d, r in zip(neu_diff(b, a), ref, strict=True))
-        ok = qa in ("agree", "single", "outlier", "network") and qb in ("agree", "single", "outlier", "network")
+        ok = all(q in (*MOTION, *HORIZONTAL_ONLY, "network") for q in (qa, qb))
+        ok_up = all(q in (*MOTION, "network") for q in (qa, qb))
         rows.append(
             {
                 "site": site,
                 "q0": qa,
                 "q1": qb,
                 "usable": ok,
+                "usable_up": ok_up,
                 "dn_mm": round(n),
                 "de_mm": round(e),
                 "du_mm": round(u),

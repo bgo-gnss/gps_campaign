@@ -67,3 +67,13 @@ def test_unfixed_survey_is_not_usable(at: Any) -> None:
     p0, p1 = survey_pair(at)
     r = slip_row("SP5B", p0, p1, "unfixed", "agree", T0, T1, [curve()], np.zeros(3), ONSET, np.array([5, 5, 10.0]))
     assert r["usable"] is False
+
+
+def test_checked_is_horizontal_only_with_its_own_sigma(at: Any) -> None:
+    p0, p1 = survey_pair(at)
+    r = slip_row(
+        "ST1N", p0, p1, "checked", "agree", T0, T1, [curve()], np.zeros(3), ONSET, np.array([5, 5, 10.0]), 10.0
+    )
+    assert r["usable"] is True and r["usable_up"] is False
+    assert r["sig_n_mm"] == pytest.approx(math.sqrt(10**2 + 5**2), abs=0.1)
+    assert r["sig_u_mm"] == pytest.approx(math.sqrt(2 * 10**2), abs=0.1)

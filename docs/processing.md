@@ -186,3 +186,31 @@ in Up (the GIA gradient). `usable` = both surveys agree/single/outlier.
 |---|---|---|---|
 | svinafellsheidi | 2026-11-12 | sv26 | Emlid RS3, 13 marks, p01 ice4 failed that day (VFLN not on its L-file) |
 | svinafellsheidi | 2019-08-08 | sv19 | Trimble 5800 .T02 (TBC project): p1t…p9b, tp1, tp1n, tp2n, tp2s; no 1 Hz archive (FAGC 1 s from the TBC base/) |
+
+## The checked tier (BGÓ 2026-12-04)
+
+The 90 % rule is all-or-nothing. In 2019 it lost SP5B and ST1N although
+FAGC fixed 80 % and 79 % of their ambiguities and the independent GLOBK
+network solution confirmed both horizontally. At ST1N the two short
+baselines agreed with each other 84 cm east: a shared wide-lane error, which
+GLOBK and FAGC reject. Their FAGC Up moved 10–30 cm between track settings,
+so it can't be trusted.
+
+When no run passes `min_fixed`, the best run with ≥ `checked.min_fixed`
+(0.75) fixed is `checked` if its horizontal position is within `nsigma` (2)
+of the mark's GLOBK position and GLOBK's horizontal σ is ≤ `max_sigma_h_mm`
+(50). `checked` is HORIZONTAL ONLY:
+
+- export: sn/se = `sigma_h_mm` (10), su empty;
+- compare/slip: `usable` True, `usable_up` False;
+- maps: dashed arrow or T line, no vertical, "(lárétt)" label.
+
+The network check rules out gross cycle errors (19 or 86 cm), not the last
+centimetre, hence the larger σ. ST2N 2019 stays unresolved: nothing fixes
+(≤ 2/7) and its GLOBK σ is 10–12 cm.
+
+```yaml
+track:
+  checked: {min_fixed: 0.75, nsigma: 2, max_sigma_h_mm: 50, sigma_h_mm: 10}   # defaults; false = off
+```
+

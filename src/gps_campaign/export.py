@@ -29,7 +29,7 @@ import numpy as np
 from gps_campaign.util import write_if_changed
 
 #: qualities whose position is a fixed solution; "unfixed" is dm-level
-USABLE = ("agree", "outlier", "single", "disagree")
+USABLE = ("agree", "outlier", "single", "disagree", "checked")
 ISN2016_EPOCH = 2016.5
 
 
@@ -67,6 +67,7 @@ def rows(
     include_unfixed: bool = False,
     epoch_shift: str = "none",
     plate: str | None = None,
+    checked_sigma_h_mm: float = 10.0,
 ) -> list[dict[str, Any]]:
     """Export rows from marks.csv rows (pure: no files)."""
     out = []
@@ -74,6 +75,7 @@ def rows(
         if m["quality"] not in USABLE and not include_unfixed:
             continue
         t = dt.datetime.fromisoformat(m["start"])
+        hz = m["quality"] == "checked"  # horizontal only: no Up sigma
         xyz = (float(m["x"]), float(m["y"]), float(m["z"]))
         ep = decimal_year(t)
         e, n = isn2016(xyz, ep, epoch_shift, plate)
@@ -93,9 +95,9 @@ def rows(
                 "z": f"{xyz[2]:.4f}",
                 "east_isn2016": f"{e:.3f}",
                 "north_isn2016": f"{n:.3f}",
-                "sn_mm": f"{sigma_mm[0]:g}",
-                "se_mm": f"{sigma_mm[1]:g}",
-                "su_mm": f"{sigma_mm[2]:g}",
+                "sn_mm": f"{checked_sigma_h_mm if hz else sigma_mm[0]:g}",
+                "se_mm": f"{checked_sigma_h_mm if hz else sigma_mm[1]:g}",
+                "su_mm": "" if hz else f"{sigma_mm[2]:g}",
                 "quality": m["quality"],
                 "refs": m["used"],
             }
@@ -118,7 +120,10 @@ def export(
     area = yaml.safe_load(area_yaml.read_text()) if area_yaml.exists() else {}
     name = area.get("area", s["area_dir"].name)
     plate = area.get("plate")
-    rr = rows(marks, s["sites"], sigma_mm, include_unfixed, epoch_shift, plate)
+    from gps_campaign.marks import checked_settings
+
+    sig_h = checked_settings(s).get("sigma_h_mm", 10.0)
+    rr = rows(marks, s["sites"], sigma_mm, include_unfixed, epoch_shift, plate, sig_h)
     dropped = sorted({m["site"] for m in marks} - {r["site"] for r in rr})
     if epoch_shift == "plate":
         isn = (
@@ -139,6 +144,12 @@ def export(
         "against nearby continuous stations held at their same-day network position; refs = stations used",
         f"sigma: realistic {sigma_mm[0]:g}/{sigma_mm[1]:g}/{sigma_mm[2]:g} mm N/E/U (not the formal track sigma)",
         "quality: agree = >= 2 references agree; outlier = one reference left out; single = one fixed reference"
+        + (
+            f"; checked = HORIZONTAL ONLY (< 90 % fixed, confirmed by the GLOBK network solution; sigma {sig_h:g} mm, "
+            "h and Up not reliable: su_mm empty)"
+            if any(r["quality"] == "checked" for r in rr)
+            else ""
+        )
         + ("; unfixed = no fixed solution (dm level, do not use)" if include_unfixed else ""),
     ]
     if dropped:

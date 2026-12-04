@@ -22,7 +22,7 @@ def run(at: Any, ref: str, n: float, e: float, u: float, fixed: int, biases: int
 
 
 def survey(tmp_path: Path, **track: Any) -> dict[str, Any]:
-    (tmp_path / "results").mkdir()
+    (tmp_path / "results").mkdir(parents=True)
     return {"dir": tmp_path, "track": {"min_fixed": 0.9, "agree_mm": {"h": 30, "u": 60}, **track}}
 
 
@@ -133,3 +133,39 @@ def test_primary_set_wins_a_tie(tmp_path: Path, at: Any) -> None:
     marks(s, runs, {})
     r = result(s)
     assert (r["quality"], r["used"]) == ("agree", "SVIN:tuned+SVIE")  # plain fixes more, tuned is primary
+
+
+def network(at: Any, n: float, e: float, sn: float = 0.034, se: float = 0.014) -> dict[str, Any]:
+    """A coords.csv row (GLOBK) n/e metres from the base point, sigma in m."""
+    return {**{k: str(v) for k, v in at(n, e, 0).items()}, "sn": str(sn), "se": str(se), "su": "0.1"}
+
+
+def test_checked_tier_rescues_a_near_fixed_run_the_network_confirms(tmp_path: Path, at: Any) -> None:
+    # ST1N 2019: FAGC 15/19 fixed (79 %), the short refs fixed less and sit 84 cm east
+    s = survey(tmp_path)
+    runs = [run(at, "SVIN", 0, 0.84, 0, 4, 8), run(at, "SVIE", 0, 0.84, 0, 3, 8), run(at, "FAGC", 0, 0, 0, 15, 19)]
+    marks(s, runs, {"SP2T": network(at, 0.054, -0.003)})
+    r = result(s)
+    assert (r["quality"], r["used"]) == ("checked", "FAGC")
+    assert "within 2 sigma" in r["network_check"]
+
+
+def test_checked_needs_the_network_to_agree(tmp_path: Path, at: Any) -> None:
+    s = survey(tmp_path)
+    marks(s, [run(at, "FAGC", 0, 0, 0, 15, 19)], {"SP2T": network(at, 0.1, 0)})  # 3 sigma N
+    assert result(s)["quality"] == "unfixed"
+
+
+def test_checked_needs_enough_fixed_and_a_tight_network(tmp_path: Path, at: Any) -> None:
+    s = survey(tmp_path)
+    marks(s, [run(at, "FAGC", 0, 0, 0, 7, 10)], {"SP2T": network(at, 0, 0)})  # 70 % < 75 %
+    assert result(s)["quality"] == "unfixed"
+    s = survey(tmp_path / "b")
+    marks(s, [run(at, "FAGC", 0, 0, 0, 8, 10)], {"SP2T": network(at, 0, 0, 0.101, 0.118)})  # ST2N's sigma
+    assert result(s)["quality"] == "unfixed"
+
+
+def test_checked_tier_can_be_turned_off(tmp_path: Path, at: Any) -> None:
+    s = survey(tmp_path, checked=False)
+    marks(s, [run(at, "FAGC", 0, 0, 0, 15, 19)], {"SP2T": network(at, 0.01, 0)})
+    assert result(s)["quality"] == "unfixed"

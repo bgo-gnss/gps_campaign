@@ -68,7 +68,8 @@ def ts_figure(rows: list[dict], onset: dt.datetime, an: Analysis, start: dt.date
             )
         for k, r in enumerate(marks):
             col = cmap(k % 10)
-            ls = "-" if r["usable"] == "True" else ":"
+            ok = r["usable"] == "True" and (comp != "u" or r.get("usable_up", "True") == "True")
+            ls = "-" if ok else ":"
             t0, t1 = dt.datetime.fromisoformat(r["t0"]), dt.datetime.fromisoformat(r["t1"])
             v = float(r[f"slip_{comp}_mm"])
             sg = float(r[f"sig_{comp}_mm"])
@@ -77,13 +78,13 @@ def ts_figure(rows: list[dict], onset: dt.datetime, an: Analysis, start: dt.date
                 [t1.date()],
                 [v],
                 yerr=[sg],
-                fmt="o" if r["usable"] == "True" else "o",
-                mfc=col if r["usable"] == "True" else "white",
+                fmt="o",
+                mfc=col if ok else "white",
                 color=col,
                 ms=5,
                 capsize=2,
                 zorder=3,
-                label=(r["site"] + ("" if r["usable"] == "True" else f" ({first.year} óleyst)")) if i == 0 else None,
+                label=(r["site"] + mark_note(r, first.year)) if i == 0 else None,
             )
             if t0.date() >= start:
                 a.plot([t0.date()], [0], "o", color=col, ms=5, zorder=3)
@@ -130,7 +131,8 @@ def map_figure(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
     first_year = dt.datetime.fromisoformat(rows[0]["t0"]).year
     lon = [float(r["lon"]) for r in rows]
     lat = [float(r["lat"]) for r in rows]
-    region = [min(lon) - 0.004, max(lon) + 0.004, min(lat) - 0.0016, max(lat) + 0.0028]
+    pad = 0.0016 + 0.0004 * len(legend_hz(rows, first_year))  # room for the legend rows
+    region = [min(lon) - 0.004, max(lon) + 0.004, min(lat) - pad, max(lat) + 0.0028]
     fig = pygmt.Figure()
     pygmt.config(
         MAP_FRAME_TYPE="plain", FORMAT_GEO_MAP="D", FORMAT_FLOAT_MAP="%.3f", FONT_ANNOT_PRIMARY="8p", FONT_LABEL="9p"
@@ -160,23 +162,25 @@ def map_figure(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
         sn, se = float(r["sig_n_mm"]) / days, float(r["sig_e_mm"]) / days
         good = r["usable"] == "True"
         net = r["q0"] == "network"
+        hz = horizontal_only(r)
         col = "black" if net else ("red3" if good else "gray50")
         fig.velo(
             data=np.array([[x, y, ve, vn, se, sn, 0]]),
             spec=f"e{scale}c/0.39/0",
             vector="0.35c+p1p+e+gred",
-            pen=f"1.6p,{col}",
+            pen=f"1.6p,{col}" + (",4_2:0" if hz else ""),
             fill=col,
             uncertaintyfill="red@70" if good else "gray@80",
         )
-        draw_vertical(fig, x, y, vu, float(r["sig_u_mm"]) / days, scale, dlon)
+        if not hz:
+            draw_vertical(fig, x, y, vu, float(r["sig_u_mm"]) / days, scale, dlon)
         fig.plot(x=[x], y=[y], style="c0.22c" if not net else "s0.3c", fill="white", pen=f"1p,{col}")
         # labels beside the mark; the crowded SE corner gets its own sides
         side = a.label("rate", r["site"], ("0.2c/-0.3c", "LT"))
         fig.text(
             x=x,
             y=y,
-            text=f"{r['site']} U{vu:+.1f}",
+            text=f"{r['site']} (lárétt)" if hz else f"{r['site']} U{vu:+.1f}",
             offset=side[0],
             justify=side[1],
             font="7p,Helvetica-Bold,black",
@@ -226,11 +230,12 @@ def map_figure(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
         (
             f"Hraði frá {onset:%d.%m.%Y} til {t1:%d.%m.%Y} ({days:.0f} d): rautt lárétt, appelsínugult lóðrétt (upp = norður), 1σ sporbaugar/strik",
             f"svart: {'/'.join(stas)}, sama aðferð; blátt: {'/'.join(stas)} úr dagslausnum, sama tímabil; grátt: {first_year} óleyst, engin færsla",
+            *legend_hz(rows, first_year),
         )
     ):
         fig.text(
             position="BL",
-            offset=f"0.2c/{0.2 + 0.4 * (1 - k)}c",
+            offset=f"0.2c/{0.2 + 0.4 * (len(legend_hz(rows, first_year)) + 1 - k)}c",
             font="7p,Helvetica,black",
             fill="white@20",
             justify="BL",
@@ -238,6 +243,24 @@ def map_figure(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
         )
     fig.savefig(str(out / "rate_map.png"), dpi=200)
     fig.savefig(str(out / "rate_map.pdf"))
+
+
+def horizontal_only(r: dict) -> bool:
+    """A mark usable horizontally but not in Up (the checked tier)."""
+    return r["usable"] == "True" and r.get("usable_up", "True") != "True"
+
+
+def mark_note(r: dict, year: int) -> str:
+    if r["usable"] != "True":
+        return f" ({year} óleyst)"
+    return " (aðeins lárétt)" if horizontal_only(r) else ""
+
+
+def legend_hz(rows: list[dict], year: int) -> list[str]:
+    """The legend row for horizontal-only marks, when there are any."""
+    if not any(horizontal_only(r) for r in rows if r["q0"] != "network"):
+        return []
+    return [f"strikað: aðeins lárétt ({year} ekki fullleyst, staðfest með netlausn GAMIT/GLOBK), ekkert lóðrétt"]
 
 
 UP_COLOUR = "darkorange3"
@@ -286,7 +309,8 @@ def total_map(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
     first_year = dt.datetime.fromisoformat(rows[0]["t0"]).year
     lon = [float(r["lon"]) for r in rows]
     lat = [float(r["lat"]) for r in rows]
-    region = [min(lon) - 0.0055, max(lon) + 0.0065, min(lat) - 0.0016, max(lat) + 0.0028]
+    pad = 0.0016 + 0.0004 * len(legend_hz(rows, first_year))  # room for the legend rows
+    region = [min(lon) - 0.0055, max(lon) + 0.0065, min(lat) - pad, max(lat) + 0.0028]
     width = 16.0
     fig = pygmt.Figure()
     pygmt.config(MAP_FRAME_TYPE="plain", FORMAT_GEO_MAP="D", FORMAT_FLOAT_MAP="%.3f", FONT_ANNOT_PRIMARY="8p")
@@ -319,12 +343,13 @@ def total_map(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
         n, e, u = (float(r[f"slip_{k}_mm"]) for k in "neu")
         sn, se, su = (float(r[f"sig_{k}_mm"]) for k in "neu")
         good, net = r["usable"] == "True", r["q0"] == "network"
+        hz = horizontal_only(r)
         col = "purple" if (good or net) else "gray50"
-        # horizontal: T line + 1-sigma ellipse at its end
+        # horizontal: T line + 1-sigma ellipse at its end (dashed: horizontal-only mark)
         fig.plot(
             data=np.array([[x, y, math.degrees(math.atan2(n, e)), math.hypot(n, e) * scale]]),
             style=f"v{TOTAL_BAR}+et",
-            pen=TOTAL_PEN.replace("purple", col),
+            pen=TOTAL_PEN.replace("purple", col) + (",4_2:0" if hz else ""),
         )
         tx, ty = tip(x, y, e, n)
         fig.plot(
@@ -341,13 +366,16 @@ def total_map(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
                 style=f"v{TOTAL_BAR}+et",
                 pen="0.9p,blue3",
             )
-        draw_vertical(fig, x, y, u, su, scale, dlon)
+        if not hz:
+            draw_vertical(fig, x, y, u, su, scale, dlon)
         fig.plot(x=[x], y=[y], style="s0.3c" if net else "c0.22c", fill="white", pen=f"1p,{'black' if net else col}")
         side = a.label("total", r["site"], ("0.3c/-0.25c", "LT"))
         fig.text(
             x=x,
             y=y,
-            text=f"{r['site']} {math.hypot(n, e):.0f} mm, U{u:+.0f}",
+            text=f"{r['site']} {math.hypot(n, e):.0f} mm (lárétt)"
+            if hz
+            else f"{r['site']} {math.hypot(n, e):.0f} mm, U{u:+.0f}",
             offset=side[0],
             justify=side[1],
             font="7p,Helvetica-Bold,black",
@@ -372,11 +400,12 @@ def total_map(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
             f"Færsla frá {onset:%d.%m.%Y} til {t1:%d.%m.%Y} ({(t1 - onset).total_seconds() / 86400:.0f} d): fjólublátt lárétt (T), "
             "appelsínugult lóðrétt (upp = norður), 1σ sporbaugar/strik",
             f"ferningar {'/'.join(stas)}, sama aðferð; blátt: {'/'.join(stas)} úr dagslausnum; grátt: {first_year} óleyst, engin færsla",
+            *legend_hz(rows, first_year),
         )
     ):
         fig.text(
             position="BL",
-            offset=f"0.2c/{0.2 + 0.4 * (1 - k)}c",
+            offset=f"0.2c/{0.2 + 0.4 * (len(legend_hz(rows, first_year)) + 1 - k)}c",
             font="7p,Helvetica,black",
             fill="white@20",
             justify="BL",

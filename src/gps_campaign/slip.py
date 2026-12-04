@@ -26,6 +26,7 @@ from geo_dataread.station_catalog import plate_velocity_neu  # noqa: E402
 from gps_analysis.detrend import evaluate_record  # noqa: E402
 
 from gps_campaign.analysis import Analysis  # noqa: E402
+from gps_campaign.marks import HORIZONTAL_ONLY, MOTION, checked_settings  # noqa: E402
 from gps_campaign.util import (
     neu_diff,  # noqa: E402
     write_if_changed,
@@ -101,6 +102,7 @@ def slip_row(
     fo: np.ndarray,
     onset: dt.datetime,
     msig: np.ndarray,
+    checked_sigma_h: float = 10.0,
 ) -> dict[str, Any]:
     """One mark: the observed change between the surveys (``p0`` -> ``p1``,
     x/y/z/lat/lon) less the mean background change of ``curves`` (each
@@ -114,13 +116,19 @@ def slip_row(
     r = d - b  # detrended second survey = motion since the onset
     days = (t1 - onset).total_seconds() / 86400
     bsig = per.std(axis=0, ddof=1) / math.sqrt(len(curves)) if len(curves) > 1 else np.zeros(3)
-    sig = np.sqrt(2 * msig**2 + bsig**2) if q0 != "network" else np.sqrt(2 * np.array([2, 2, 5.0]) ** 2 + bsig**2)
-    usable = all(q in ("agree", "single", "outlier", "network") for q in (q0, q1))
+    if q0 == "network":
+        sig = np.sqrt(2 * np.array([2, 2, 5.0]) ** 2 + bsig**2)
+    else:  # each survey's mark sigma; a checked survey has its own horizontal sigma
+        s0, s1 = (np.array([checked_sigma_h, checked_sigma_h, msig[2]]) if q == "checked" else msig for q in (q0, q1))
+        sig = np.sqrt(s0**2 + s1**2 + bsig**2)
+    usable = all(q in (*MOTION, *HORIZONTAL_ONLY, "network") for q in (q0, q1))
+    usable_up = all(q in (*MOTION, "network") for q in (q0, q1))
     return {
         "site": site,
         "q0": q0,
         "q1": q1,
         "usable": usable,
+        "usable_up": usable_up,
         "lat": round(float(p1["lat"]), 7),
         "lon": round((float(p1["lon"]) + 180) % 360 - 180, 7),
         "t0": t0.isoformat(),
@@ -152,6 +160,7 @@ def run_slip(s0: dict[str, Any], s1: dict[str, Any], a: Analysis) -> Path:
     c1 = {r["site"]: r for r in csv.DictReader(open(s1["dir"] / "results/coords.csv"))}
     onset = dt.datetime.combine(a.onset, dt.time(12))
     msig = np.array(a.mark_sigma_mm)
+    sig_h = max(checked_settings(s0).get("sigma_h_mm", 10.0), checked_settings(s1).get("sigma_h_mm", 10.0))
     sig_text = ",".join(f"{v:g}" for v in a.mark_sigma_mm)
     fo = frame_offset(stas, a.frame, c0, c1, s0["day"], s1["day"])
     print(f"frame offset (IGb20 - {a.frame}) over the surveys: N {fo[0]:.1f} E {fo[1]:.1f} U {fo[2]:.1f} mm")
@@ -161,14 +170,15 @@ def run_slip(s0: dict[str, Any], s1: dict[str, Any], a: Analysis) -> Path:
     for site, p0, p1, q0, q1 in pairs:
         t0 = dt.datetime.fromisoformat(p0.get("start", s0["day"].isoformat() + "T12:00:00")[:19])
         t1 = dt.datetime.fromisoformat(p1.get("start", s1["day"].isoformat() + "T12:00:00")[:19])
-        rows.append(slip_row(site, p0, p1, q0, q1, t0, t1, [bg[s] for s in stas], fo, onset, msig))
+        rows.append(slip_row(site, p0, p1, q0, q1, t0, t1, [bg[s] for s in stas], fo, onset, msig, sig_h))
     out = a.event_dir
     out.mkdir(parents=True, exist_ok=True)
     with write_if_changed(out / "slip.csv") as fh:
         fh.write(
             f"# background: mean of {'+'.join(stas)} stored {a.frame} curves (plate + line + seasonal + steps); "
             f"+ frame offset IGb20-{a.frame} {fo.round(1).tolist()} mm; onset {a.onset}; "
-            f"sig = 2 surveys x mark sigma {sig_text} mm + spread of the station curves\n"
+            f"sig = 2 surveys x mark sigma {sig_text} mm + spread of the station curves; "
+            f"checked = horizontal only (sigma {sig_h:g} mm), usable_up False\n"
         )
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
