@@ -1042,12 +1042,22 @@ def xyz_to_llh(x: float, y: float, z: float) -> tuple[float, float, float]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=("stage", "gamit", "globk", "track", "marks", "compare", "all"))
+    ap.add_argument("step", choices=("stage", "gamit", "globk", "track", "marks", "compare", "export", "all"))
     ap.add_argument("survey", help="survey dir or its survey.yaml")
     ap.add_argument("later", nargs="?", help="compare: the later survey")
     ap.add_argument("--bedrock", default="FAGC,SKFC,KVSK", help="compare: stations whose mean motion is removed")
+    ap.add_argument("--sigma", default="5,5,10", help="export: realistic sigma N,E,U [mm]")
+    ap.add_argument("--with-unfixed", action="store_true", help="export: keep marks with no fixed solution")
+    ap.add_argument("--epoch-shift", choices=("none", "plate"), default="none",
+                    help="export: ISN2016 of the survey-day position (none) or taken back to 2016.5 (plate)")
     a = ap.parse_args()
     s = load(a.survey)
+    if a.step == "export":
+        from gps_campaign.export import export
+
+        sig = tuple(float(v) for v in a.sigma.split(","))
+        export(s, (sig[0], sig[1], sig[2]), a.with_unfixed, a.epoch_shift)
+        return
     if a.step == "compare":
         if not a.later:
             ap.error("compare needs two surveys")
