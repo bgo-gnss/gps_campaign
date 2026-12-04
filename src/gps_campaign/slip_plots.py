@@ -138,14 +138,15 @@ def map_figure(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
     proj = "M16c"
     pygmt.makecpt(cmap="gray", series=[300, 1100], reverse=True)
     fig.grdimage(grid=str(dem), region=region, projection=proj, cmap=True, shading="+a315+nt0.8", transparency=55)
-    fig.grdcontour(
-        grid=str(dem),
-        region=region,
-        projection=proj,
-        levels=20,
-        annotation="100+f6p,gray30",
-        pen=["a0.5p,gray40", "c0.2p,gray55"],
-    )
+    with pygmt.config(FORMAT_FLOAT_MAP="%.0f"):  # metres; the %.3f is for the degree axes
+        fig.grdcontour(
+            grid=str(dem),
+            region=region,
+            projection=proj,
+            levels=20,
+            annotation="100+f6p,gray30",
+            pen=["a0.5p,gray40", "c0.2p,gray55"],
+        )
     fig.basemap(region=region, projection=proj, frame=["WSne", "xa0.01", "ya0.002"])
     scale = 1.0  # cm per mm/day
     dlon = (region[1] - region[0]) / 16.0
@@ -292,14 +293,15 @@ def total_map(rows: list[dict], onset: dt.datetime, a: Analysis) -> None:
     proj = f"M{width}c"
     pygmt.makecpt(cmap="gray", series=[300, 1100], reverse=True)
     fig.grdimage(grid=str(dem), region=region, projection=proj, cmap=True, shading="+a315+nt0.8", transparency=55)
-    fig.grdcontour(
-        grid=str(dem),
-        region=region,
-        projection=proj,
-        levels=20,
-        annotation="100+f6p,gray30",
-        pen=["a0.5p,gray40", "c0.2p,gray55"],
-    )
+    with pygmt.config(FORMAT_FLOAT_MAP="%.0f"):  # metres; the %.3f is for the degree axes
+        fig.grdcontour(
+            grid=str(dem),
+            region=region,
+            projection=proj,
+            levels=20,
+            annotation="100+f6p,gray30",
+            pen=["a0.5p,gray40", "c0.2p,gray55"],
+        )
     fig.basemap(region=region, projection=proj, frame=["WSne", "xa0.01", "ya0.002"])
     scale = 0.025  # cm per mm: 100 mm = 2.5 cm
     dlon = (region[1] - region[0]) / width  # degrees of longitude per cm
