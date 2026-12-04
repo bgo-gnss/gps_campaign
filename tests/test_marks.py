@@ -99,3 +99,37 @@ def test_check_runs_are_reported_not_used(tmp_path: Path, at: Any) -> None:
     r = result(s)
     assert r["used"] == "SVIN+SVIE"
     assert r["KVSK_minus_mean_mm"].startswith("10.0/")
+
+
+SETS = {"options": {"SVIN": {"tuned": ["bf_set 5 20"], "plain": []}}}
+
+
+def setrun(at: Any, ref: str, opts: str, n: float, fixed: int, biases: int = 16) -> dict[str, Any]:
+    return {**run(at, ref, n, 0, 0, fixed, biases), "opts": opts}
+
+
+def test_two_sets_of_one_station_are_one_confirmation(tmp_path: Path, at: Any) -> None:
+    s = survey(tmp_path, **SETS)
+    marks(s, [setrun(at, "SVIN", "tuned", 0, 16), setrun(at, "SVIN", "plain", 0.001, 16)], {})
+    r = result(s)
+    assert (r["quality"], r["used"]) == ("single", "SVIN:tuned")  # the primary set
+    assert set(r) >= {"SVIN:tuned", "SVIN:plain"}
+
+
+def test_a_fallback_set_resolves_what_the_primary_cannot(tmp_path: Path, at: Any) -> None:
+    # SP1T 2026: SVIN tuned 3/13 (and 8 cm off), SVIN plain 54/58 agrees with SVIE
+    s = survey(tmp_path, **SETS)
+    runs = [setrun(at, "SVIN", "tuned", 0.08, 3, 13), setrun(at, "SVIN", "plain", 0.006, 54, 58),
+            {**run(at, "SVIE", 0, 0, 0, 12, 12), "opts": ""}]  # fmt: skip
+    marks(s, runs, {})
+    r = result(s)
+    assert (r["quality"], r["used"]) == ("agree", "SVIN:plain+SVIE")
+
+
+def test_primary_set_wins_a_tie(tmp_path: Path, at: Any) -> None:
+    s = survey(tmp_path, **SETS)
+    runs = [setrun(at, "SVIN", "tuned", 0.002, 15), setrun(at, "SVIN", "plain", -0.002, 16),
+            {**run(at, "SVIE", 0, 0, 0, 16), "opts": ""}]  # fmt: skip
+    marks(s, runs, {})
+    r = result(s)
+    assert (r["quality"], r["used"]) == ("agree", "SVIN:tuned+SVIE")  # plain fixes more, tuned is primary

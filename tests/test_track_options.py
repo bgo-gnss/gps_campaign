@@ -32,3 +32,24 @@ def test_atm_stats_block_keeps_its_closing_blank_line() -> None:
     mode, extra = track_options(survey({"FAGC": block}), "FAGC", 17000)
     assert extra == block
     assert extra[-1] == ""
+
+
+def test_named_option_sets() -> None:
+    from gps_campaign.track import option_sets
+
+    s = survey({"default": ["d"], "SVIN": {"tuned": ["bf_set 5 20", "amb_cycle 20 8"], "plain": []}, "SVIE": ["x"]})
+    assert option_sets(s, "SVIN") == ["tuned", "plain"]  # the first is the primary
+    assert option_sets(s, "SVIE") == [""]
+    assert option_sets(s, "FAGC") == [""]
+    assert track_options(s, "SVIN", 800, "tuned") == ("short", ["d", "bf_set 5 20", "amb_cycle 20 8"])
+    assert track_options(s, "SVIN", 800, "plain") == ("short", ["d"])
+
+
+def test_unknown_option_set_is_an_error() -> None:
+    import pytest
+
+    s = survey({"SVIN": {"tuned": []}, "SVIE": ["x"]})
+    with pytest.raises(KeyError, match="no set 'plain'"):
+        track_options(s, "SVIN", 800, "plain")
+    with pytest.raises(KeyError, match="one list"):
+        track_options(s, "SVIE", 800, "plain")

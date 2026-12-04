@@ -98,16 +98,34 @@ def ref_rinex(s: dict[str, Any], site: str, a: dt.datetime, b: dt.datetime, out:
     return out.exists() and out.stat().st_size > 0
 
 
-def track_options(s: dict[str, Any], ref: str, dist: float) -> tuple[str, list[str]]:
+def option_sets(s: dict[str, Any], ref: str) -> list[str]:
+    """The option-set names of ``ref``: survey.yaml ``track.options.<REF>`` as
+    a list of lines is one unnamed set (``[""]``); as a mapping, each key is a
+    named set, the FIRST being the primary one (BGÓ 2026-12-04: SP1T fixes
+    against SVIN with plain settings where the tuned ones fail, and the other
+    way round elsewhere — no single set works for every mark and year)."""
+    v = s.get("track", {}).get("options", {}).get(ref)
+    return [str(k) for k in v] if isinstance(v, dict) else [""]
+
+
+def track_options(s: dict[str, Any], ref: str, dist: float, opt_set: str = "") -> tuple[str, list[str]]:
     """(mode, extra command lines) for a run from ``ref``: survey.yaml
-    ``track.options`` -> ``default`` then ``<REF>`` lists (a line starting
-    with ``mode`` overrides the mode: short below 5 km, else long). REF and
-    ROVER in a line become the site names (track_one); a multi-line block
-    (atm_stats) must end with an empty line ''."""
+    ``track.options`` -> ``default`` then the ``<REF>`` lines, or the lines of
+    its set ``opt_set`` when ``<REF>`` is a mapping of named sets (a line
+    starting with ``mode`` overrides the mode: short below 5 km, else long).
+    REF and ROVER in a line become the site names (track_one); a multi-line
+    block (atm_stats) must end with an empty line ''."""
     mode = "short" if dist < 5000 else "long"
     extra: list[str] = []
     opts = s.get("track", {}).get("options", {})
-    for ln in [*opts.get("default", []), *opts.get(ref, [])]:
+    own = opts.get(ref, [])
+    if isinstance(own, dict):
+        if opt_set not in own:
+            raise KeyError(f"track.options.{ref}: no set {opt_set!r} (sets: {', '.join(map(str, own))})")
+        own = own[opt_set] or []
+    elif opt_set:
+        raise KeyError(f"track.options.{ref} is one list, not named sets: no set {opt_set!r}")
+    for ln in [*opts.get("default", []), *own]:
         if ln.strip() and ln.split()[0].lower() == "mode":
             mode = ln.split()[1]
         else:
@@ -123,9 +141,11 @@ def track_one(
     apr: dict[str, Any],
     d: Path,
     opts: tuple[str, list[str]] | None = None,
+    opt_set: str = "",
 ) -> dict[str, Any] | None:
     """One static track run: ``ref`` held at its network position of the day,
-    the occupation's mark estimated (``opts`` overrides :func:`track_options`)."""
+    the occupation's mark estimated with ``ref``'s option set ``opt_set``
+    (``opts`` overrides :func:`track_options`)."""
     a, b = dt.datetime.fromisoformat(o["start"]), dt.datetime.fromisoformat(o["end"])
     d.mkdir(parents=True, exist_ok=True)
     rov, rf = o["site"].lower(), ref.lower()
@@ -137,7 +157,7 @@ def track_one(
     dist = math.dist(base, (apr["x"], apr["y"], apr["z"]))
     week = (s["day"] - dt.date(1980, 1, 6)).days
     sp3 = s["dir"] / "inputs/igs" / f"igs{week // 7}{week % 7}.sp3"
-    mode, extra = opts or track_options(s, ref, dist)
+    mode, extra = opts or track_options(s, ref, dist, opt_set)
     extra = [ln.replace("ROVER", rov).replace("REF", rf) for ln in extra]
     cmd = f"""obs_file
    {rf} {rf}.o F
@@ -203,6 +223,7 @@ pos_root out
         "biases": total,
         "fixed": fixed,
         "mode": mode,
+        "opts": opt_set,
     }
 
 
@@ -239,23 +260,24 @@ def track(s: dict[str, Any]) -> None:
                 print(f"track: {ref} not in coords.csv (no network position that day)", file=sys.stderr)
                 continue
             ref_rinex(s, ref, a, b, tmp / "warm.o", tmp)  # archive hours decompressed once, not raced
-            jobs.append((o, ref))
+            jobs += [(o, ref, opt_set) for opt_set in option_sets(s, ref)]
 
-    def one(job: tuple[dict[str, Any], str]) -> dict[str, Any] | None:
-        o, ref = job
-        d = s["dir"] / "track" / f"{o['site']}_{o['start'][11:16].replace(':', '')}" / ref
+    def one(job: tuple[dict[str, Any], str, str]) -> dict[str, Any] | None:
+        o, ref, opt_set = job
+        name = f"{ref}:{opt_set}" if opt_set else ref
+        d = s["dir"] / "track" / f"{o['site']}_{o['start'][11:16].replace(':', '')}" / name.replace(":", "_")
         shutil.rmtree(d, ignore_errors=True)
         try:
-            r = track_one(s, o, ref, pos[ref], pos[o["site"]], d)
+            r = track_one(s, o, ref, pos[ref], pos[o["site"]], d, opt_set=opt_set)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
-            print(f"track: {o['site']} vs {ref}: failed: {str(exc)[:200]}", file=sys.stderr)
+            print(f"track: {o['site']} vs {name}: failed: {str(exc)[:200]}", file=sys.stderr)
             return None
         if r is None:
-            print(f"track: {o['site']} vs {ref}: no solution (see {d})", file=sys.stderr)
+            print(f"track: {o['site']} vs {name}: no solution (see {d})", file=sys.stderr)
             return None
         r["role"] = "ref" if ref in refs else "check"
         print(
-            f"track: {o['site']} {o['start'][11:16]} vs {ref} ({r['km']} km, {r['mode']}): "
+            f"track: {o['site']} {o['start'][11:16]} vs {name} ({r['km']} km, {r['mode']}): "
             f"fixed {r['fixed']}/{r['biases']}, rms {r['rms_mm']} mm"
         )
         return r
