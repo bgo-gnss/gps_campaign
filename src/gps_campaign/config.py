@@ -22,11 +22,24 @@ NETS = "glo0|glo1|glo2|ice1|ice2|ice3|ice4|ice5|ice6|semi"
 # ---------------------------------------------------------------- survey
 
 
-def load(path: str) -> dict[str, Any]:
-    """survey.yaml with its area's sites.yaml, defaults filled in."""
-    p = Path(path).expanduser().resolve()
+def survey_path(path: str | Path) -> Path:
+    """The survey.yaml of ``path``: a survey dir or its survey.yaml, as given
+    or, when relative and not found from here, under ROOT ($GPS_CAMPAIGNS):
+    ``svinafellsheidi/2026-11-12`` works from any directory."""
+    p = Path(path).expanduser()
+    if not p.exists() and not p.is_absolute() and (ROOT / p).exists():
+        p = ROOT / p
+    p = p.resolve()
     if p.is_dir():
         p = p / "survey.yaml"
+    if not p.exists():
+        raise FileNotFoundError(f"no survey {path!r}: not {p} nor under {ROOT} ($GPS_CAMPAIGNS)")
+    return p
+
+
+def load(path: str | Path) -> dict[str, Any]:
+    """survey.yaml with its area's sites.yaml, defaults filled in."""
+    p = survey_path(path)
     s = yaml.safe_load(p.read_text())
     s["dir"] = p.parent
     s["area_dir"] = p.parent.parent

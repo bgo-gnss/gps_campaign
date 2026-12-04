@@ -65,3 +65,15 @@ def test_event_from_events_yaml(tmp_path: Path) -> None:
     assert a.event_dir == tmp_path / "events" / "testarea-2026-09-landslide"
     with pytest.raises(KeyError):
         event_onset("nope", ev)
+
+
+def test_survey_path_falls_back_to_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from gps_campaign import config
+
+    (tmp_path / "area" / "2026-11-12").mkdir(parents=True)
+    (tmp_path / "area" / "2026-11-12" / "survey.yaml").write_text("date: 2026-11-12\n")
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    monkeypatch.chdir(tmp_path / "area")  # somewhere the relative path does not exist
+    assert config.survey_path("area/2026-11-12") == tmp_path / "area" / "2026-11-12" / "survey.yaml"
+    with pytest.raises(FileNotFoundError, match="GPS_CAMPAIGNS"):
+        config.survey_path("area/1999-01-01")
